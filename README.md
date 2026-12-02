@@ -78,5 +78,7 @@ sudo -u lasi env LASI_HOME=/opt/la-social-inbox venv/bin/python -m lasi.fb_inbox
 
 ## Giấy phép
 
+MIT License — xem `LICENSE`.
+
 `lasi/codex_oauth.py` và `webui/codex_login.py` dựa trên mã của MoneyPrinterTurbo (MIT License, xem
 `LICENSE-MoneyPrinterTurbo`).
