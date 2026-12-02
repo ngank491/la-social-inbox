@@ -1,0 +1,23 @@
+[Unit]
+Description=LA Social Inbox — webhook Messenger / Fanpage (127.0.0.1:8100; ra Internet chỉ khi đã mở qua reverse proxy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lasi
+Group=lasi
+WorkingDirectory=/opt/la-social-inbox
+Environment=HOME=/opt/la-social-inbox
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=LASI_HOME=/opt/la-social-inbox
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/la-social-inbox/venv/bin/python -m lasi.fb_webhook
+Restart=always
+RestartSec=5
+Nice=5
+MemoryMax=300M
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target

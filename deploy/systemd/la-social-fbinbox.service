@@ -1,0 +1,21 @@
+[Unit]
+Description=LA Social Inbox — AI tự trả lời bình luận + tin nhắn Messenger của Fanpage
+After=network-online.target
+# Có .path kích hoạt khi file trigger đổi; ghi liền nhiều lần không được chạm giới hạn mặc định 5 lần/10 giây.
+# Oneshot, hết việc thì thoát ngay.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=lasi
+Group=lasi
+WorkingDirectory=/opt/la-social-inbox
+Environment=HOME=/opt/la-social-inbox
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=LASI_HOME=/opt/la-social-inbox
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/la-social-inbox/venv/bin/python -m lasi.fb_inbox
+Nice=5
+MemoryMax=512M
+MemorySwapMax=0
+TimeoutStartSec=15min

@@ -1,0 +1,19 @@
+[Unit]
+Description=LA Social Inbox — giao diện web (Streamlit 127.0.0.1:8504, Caddy mở LAN :8091)
+After=network-online.target
+
+[Service]
+User=lasi
+Group=lasi
+WorkingDirectory=/opt/la-social-inbox
+Environment=HOME=/opt/la-social-inbox
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=LASI_HOME=/opt/la-social-inbox
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/la-social-inbox/venv/bin/streamlit run webui/app.py --server.address=127.0.0.1 --server.port=8504 --server.headless=true --browser.gatherUsageStats=false --client.toolbarMode=minimal --server.maxUploadSize=1024
+Restart=on-failure
+MemoryMax=2G
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target

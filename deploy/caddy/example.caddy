@@ -1,0 +1,23 @@
+# Ví dụ Caddy cho LA Social Inbox: mở giao diện (127.0.0.1:8504) ở cổng :8091 chỉ cho mạng LAN, đăng nhập qua một cổng
+# xác thực riêng (ở đây giả sử chạy tại 127.0.0.1:8095, có /auth/verify trả header X-Auth-User). Đổi dải IP cho mạng của bạn.
+:8091 {
+	@outside not remote_ip 192.168.0.0/16 127.0.0.1/32
+	handle @outside {
+		abort
+	}
+
+	handle /auth/* {
+		reverse_proxy 127.0.0.1:8095
+	}
+
+	handle {
+		forward_auth 127.0.0.1:8095 {
+			uri /auth/verify
+			copy_headers X-Auth-User
+		}
+		request_body {
+			max_size 1100MB
+		}
+		reverse_proxy 127.0.0.1:8504
+	}
+}

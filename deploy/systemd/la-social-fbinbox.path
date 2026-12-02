@@ -1,0 +1,9 @@
+[Unit]
+Description=LA Social Inbox — trả lời Fanpage ngay khi webhook báo có tin nhắn / bình luận mới
+
+[Path]
+PathChanged=/opt/la-social-inbox/data/state/fbinbox_trigger
+Unit=la-social-fbinbox.service
+
+[Install]
+WantedBy=multi-user.target

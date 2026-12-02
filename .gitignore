@@ -1,0 +1,10 @@
+venv/
+data/
+config.toml
+.config-*.toml
+__pycache__/
+*.pyc
+.cache/
+.config/
+.streamlit/
+.local/

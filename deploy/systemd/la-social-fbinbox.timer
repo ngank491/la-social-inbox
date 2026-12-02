@@ -1,0 +1,10 @@
+[Unit]
+Description=LA Social Inbox — kiểm tra bình luận / tin nhắn Fanpage mỗi 2 phút
+
+[Timer]
+OnCalendar=*:1/2:45
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

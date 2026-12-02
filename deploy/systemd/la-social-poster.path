@@ -1,0 +1,9 @@
+[Unit]
+Description=LA Social Inbox — đăng ngay khi có lịch đăng mới
+
+[Path]
+PathChanged=/opt/la-social-inbox/data/social_trigger
+Unit=la-social-poster.service
+
+[Install]
+WantedBy=multi-user.target
