@@ -1,4 +1,5 @@
-# Copied from MoneyPrinterTurbo (MIT License, see LICENSE-MoneyPrinterTurbo) incl. local CT patches (account pool).
+# Based on code from MoneyPrinterTurbo (MIT License, Copyright (c) 2024 Harry) — see THIRD-PARTY-NOTICES.md.
+# Modified for LA Social Inbox (account pool).
 """Device authorization and shared Codex Responses transport.
 
 The protocol is also used by Jarvys. This is an independent Python implementation;
@@ -337,7 +338,7 @@ def disconnect():
 
 
 # --------------------------------------------------------------------------
-# LOCAL PATCH (CT 2026-11-09): several ChatGPT accounts, rotated on usage limit.
+# Several ChatGPT accounts, rotated on usage limit.
 # The active account stays in openai_codex.bin (so every existing binding check
 # keeps working); the others live in openai_codex_pool.bin together with a
 # small state map {account_id: {cooldown_until, last_error, last_used}}.
@@ -823,7 +824,7 @@ def poll_login(flow):
             bundle = _bundle(_json(response))
         if time.time() >= flow["expires_at"]:
             raise CodexError("codex.oauth.expired")
-        # LOCAL PATCH: signing in again ADDS an account; the previous active
+        # Signing in again ADDS an account; the previous active
         # account moves to the rotation pool instead of being overwritten.
         pool = _pool_load()
         pool["accounts"].pop(bundle["account_id"], None)
@@ -911,8 +912,8 @@ def request_image(payload, *, generation, session, timeout, read_result):
                         "chatgpt-account-id": credentials["account_id"],
                         "Accept": "text/event-stream",
                         "OpenAI-Beta": "responses=experimental",
-                        "originator": "moneyprinterturbo",
-                        "User-Agent": "MoneyPrinterTurbo/1.3.9",
+                        "originator": "la-social-inbox",
+                        "User-Agent": "LASocialInbox/1.0",
                     },
                     json=payload,
                 )
@@ -1030,7 +1031,7 @@ def _stream_event(data):
 
 
 def generate_text(prompt, model, timeout=300, images=None, tools=None):
-    """LOCAL PATCH: on a usage limit, mark the account and retry on the next one."""
+    """On a usage limit, mark the account and retry on the next one."""
     tried = set()
     while True:
         switched = ensure_ready_account()
@@ -1084,8 +1085,8 @@ def _generate_text_once(prompt, model, timeout=300, images=None, tools=None):
                     "chatgpt-account-id": credentials["account_id"],
                     "Accept": "text/event-stream",
                     "OpenAI-Beta": "responses=experimental",
-                    "originator": "moneyprinterturbo",
-                    "User-Agent": "MoneyPrinterTurbo/1.3.9",
+                    "originator": "la-social-inbox",
+                    "User-Agent": "LASocialInbox/1.0",
                 },
                 json={
                     "model": model,
@@ -1162,7 +1163,7 @@ def probe_account(account_id, model, timeout=60):
                 _pool_save(pool)
     headers = {"Authorization": "Bearer " + bundle["access_token"], "chatgpt-account-id": bundle["account_id"],
                "Accept": "text/event-stream", "OpenAI-Beta": "responses=experimental",
-               "originator": "moneyprinterturbo", "User-Agent": "MoneyPrinterTurbo/1.3.9"}
+               "originator": "la-social-inbox", "User-Agent": "LASocialInbox/1.0"}
     payload = {"model": model, "store": False, "stream": True,
                "instructions": "Reply with one word.",
                "input": [{"role": "user", "content": [{"type": "input_text", "text": "ok"}]}]}

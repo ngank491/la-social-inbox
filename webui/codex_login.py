@@ -1,6 +1,7 @@
-"""Đăng nhập tài khoản ChatGPT (mã thiết bị), nhiều tài khoản xoay vòng. Chép từ MoneyPrinterTurbo (MIT).
+"""Đăng nhập tài khoản ChatGPT (mã thiết bị), nhiều tài khoản xoay vòng.
+Dựa trên mã của MoneyPrinterTurbo (MIT License, Copyright (c) 2024 Harry) — xem THIRD-PARTY-NOTICES.md.
 
-LOCAL PATCH (CT 2026-11-09): several ChatGPT accounts. Signing in again adds an
+Several ChatGPT accounts. Signing in again adds an
 account; image/text generation rotates to the next account when one reaches
 its usage limit. This panel lists the accounts with their status.
 """

@@ -8,3 +8,5 @@ __pycache__/
 .config/
 .streamlit/
 .local/
+dist/
+windows/build/

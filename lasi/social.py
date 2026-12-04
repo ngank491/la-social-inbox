@@ -9,7 +9,6 @@
 """
 import base64
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +18,7 @@ import time
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
+from filelock import FileLock
 from loguru import logger
 
 from lasi import db as _dbmod, paths, settings
@@ -50,8 +50,8 @@ class SocialError(RuntimeError):
 @contextlib.contextmanager
 def _locked():
     os.makedirs(STATE.parent, exist_ok=True)
-    lock = open(str(STATE) + ".lock", "a+")
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    lock = FileLock(str(STATE) + ".lock")
+    lock.acquire()
     try:
         data = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
         data.setdefault("apps", {})
@@ -64,8 +64,7 @@ def _locked():
         os.chmod(tmp, 0o600)
         os.replace(tmp, STATE)
     finally:
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        lock.close()
+        lock.release()
 
 
 def load() -> dict:

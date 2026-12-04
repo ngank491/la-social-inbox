@@ -1,8 +1,13 @@
-"""Đường dẫn của LA Social Inbox. LASI_HOME đổi được thư mục gốc (mặc định /opt/la-social-inbox)."""
+"""Đường dẫn của LA Social Inbox. LASI_HOME đổi được thư mục gốc (mặc định /opt/la-social-inbox; trên Windows
+%LOCALAPPDATA%\\LA Social Inbox)."""
 import os
 from pathlib import Path
 
-ROOT = Path(os.environ.get("LASI_HOME", "/opt/la-social-inbox")).resolve()
+if os.name == "nt":
+    _DEFAULT = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "LA Social Inbox"
+else:
+    _DEFAULT = Path("/opt/la-social-inbox")
+ROOT = Path(os.environ.get("LASI_HOME") or _DEFAULT).resolve()
 DATA = ROOT / "data"
 STATE = DATA / "state"
 AUTH = DATA / "auth"                 # phiên đăng nhập ChatGPT (codex_oauth) — KHÔNG chép từ / sang phần mềm khác

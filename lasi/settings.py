@@ -74,7 +74,7 @@ def gemini_keys(settings: dict | None = None) -> list[str]:
 
 
 class _Config:
-    """config.app như MoneyPrinterTurbo, cho các module lấy từ MoneyPrinterTurbo."""
+    """Đối tượng config.app (dict cài đặt) mà lasi/codex_oauth.py dùng."""
 
     @property
     def app(self) -> dict:

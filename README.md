@@ -1,7 +1,8 @@
 # LA Social Inbox
 
 Phần mềm kết nối **Fanpage Facebook** để **AI tự trả lời bình luận và tin nhắn Messenger**, kèm trang **đăng video** lên
-Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy trên máy chủ Linux của bạn.
+Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy trên **máy tính Windows** (có bản cài đặt) hoặc
+**máy chủ Linux** của bạn.
 
 ## Tính năng
 
@@ -23,12 +24,31 @@ Chỉ dùng **API chính thức** (Graph API, YouTube Data API v3, TikTok Conten
 - `lasi/` — lõi: `fb_inbox.py` (đọc + trả lời), `fb_webhook.py` (webhook Messenger), `social.py` + `social_worker.py`
   (kết nối, đăng video), `llm.py` / `paid_llm.py` / `codex_oauth.py` (AI), `settings.py`, `db.py`.
 - `webui/` — giao diện Streamlit (`webui/app.py`).
-- `deploy/` — mẫu unit systemd và site Caddy.
+- `deploy/` — mẫu unit systemd và site Caddy (Linux).
+- `lasi/win_app.py` + `windows/` — trình khởi chạy và script dựng bản cài đặt Windows.
 - `data/` (tạo khi chạy, không vào git): `state/social.json` (ứng dụng + token), `state/fb_inbox.json` (cấu hình page,
   nhật ký), `auth/` (phiên ChatGPT), `videos/` (video tải lên), `inbox.db` (lịch đăng, chi phí AI).
 - `config.toml` (không vào git): key API, thứ tự AI, URL webhook — sửa ở trang Cài đặt AI.
 
-## Cài đặt
+## Cài trên Windows
+
+1. Tải `LA-Social-Inbox-Setup-<phiên bản>.exe` ở mục [Releases](https://github.com/ngank491/la-social-inbox/releases)
+   (Windows 10/11 64-bit, không cần quyền quản trị, đã kèm Python).
+2. Chạy file cài. Windows có thể hiện "Windows đã bảo vệ máy tính của bạn" vì file chưa ký số: bấm **Thông tin thêm →
+   Vẫn chạy**.
+3. Mở **LA Social Inbox** từ biểu tượng ngoài màn hình: một cửa sổ đen hiện ra và giao diện tự mở trong trình duyệt
+   (http://127.0.0.1:8504).
+
+**Giữ cửa sổ đó chạy** (thu nhỏ được) — AI chỉ tự trả lời (kiểm tra mỗi 2 phút) và đăng bài đúng giờ khi phần mềm đang
+mở; đóng cửa sổ là tắt phần mềm. Nên để máy không tự ngủ nếu muốn trả lời cả ngày.
+
+- Phần mềm cài vào `%LOCALAPPDATA%\Programs\LA Social Inbox`; dữ liệu (kết nối, cài đặt, video) ở
+  `%LOCALAPPDATA%\LA Social Inbox` — cài bản mới hay gỡ cài đặt đều không mất dữ liệu.
+- Giao diện chỉ mở được trên chính máy đó (127.0.0.1).
+- Webhook (không bắt buộc) chỉ dùng được nếu bạn tự mở một địa chỉ HTTPS trỏ về cổng 8100 của máy.
+- Tự dựng bản cài từ mã nguồn (trên Linux): `bash windows/build.sh 1.0.0` → `dist/` (cần `makensis`, xem đầu file).
+
+## Cài trên máy chủ Linux
 
 Cần Python 3.11+.
 
@@ -80,5 +100,5 @@ sudo -u lasi env LASI_HOME=/opt/la-social-inbox venv/bin/python -m lasi.fb_inbox
 
 MIT License — xem `LICENSE`.
 
-`lasi/codex_oauth.py` và `webui/codex_login.py` dựa trên mã của MoneyPrinterTurbo (MIT License, xem
-`LICENSE-MoneyPrinterTurbo`).
+Riêng phần đăng nhập ChatGPT (`lasi/codex_oauth.py`, `webui/codex_login.py`) dựa trên mã của một dự án MIT khác;
+thông báo bản quyền gốc và danh sách phần mềm đóng gói trong bản cài Windows ở `THIRD-PARTY-NOTICES.md`.
