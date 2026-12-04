@@ -255,7 +255,12 @@ def new_comments(tok: str, page: str, since: int, done: set, bot: tuple[set, set
 # Tin hệ thống Meta ghi dưới tên Page (sự kiện quảng cáo, đổi giai đoạn khách tiềm năng, tác nhân AI của Meta, gọi điện)
 # — không phải người thật, cũng không phải tin khách.
 PAGE_SYSTEM = re.compile(r"(đã trả lời một quảng cáo|replied to an ad|^Đã đặt giai đoạn|lead stage|^Tác nhân AI|"
-                         r"^Bạn đã tiếp quản|AI agent|^Bạn có thể gọi cho|can now call)", re.IGNORECASE)
+                         r"^Bạn đã tiếp quản|AI agent|^Bạn có thể gọi cho|can now call|"
+                         # gắn nhãn tự động, khách trả lời bài viết / lời chào tự động, Page trả lời bình luận qua
+                         # Messenger — đều do Meta ghi, không phải người trực gõ
+                         r"^Đã thêm nhãn tự động|auto-label|đã trả lời về một bài viết|replied to (a|your) post|"
+                         r"đã trả lời tin nhắn chào mừng tự động|replied to your (automated|welcome)|"
+                         r"^Bạn đang phản hồi bình luận|you're replying to a comment)", re.IGNORECASE)
 
 
 def _human_at(msgs: list[dict], page: str, ids: set, texts: set) -> int:
@@ -323,16 +328,26 @@ def new_messages(tok: str, page: str, since: int, done: set, bot: tuple[set, set
 
 # ---------------------------------------------------------------- AI
 
-PROMPT = """Bạn là nhân viên chăm sóc khách hàng trả lời {where} trên Fanpage "{brand}"{tagline}.
+PROMPT = """Bạn là nhân viên trực Fanpage "{brand}"{tagline}, đang trả lời {where} của khách.
 {contact}
 Kiến thức về dịch vụ (chỉ dùng thông tin này, KHÔNG bịa thêm):
 {knowledge}
 
-Quy tắc:
-- Trả lời bằng ngôn ngữ khách dùng (thường là tiếng Việt), xưng "em", gọi khách là "anh/chị" (hoặc theo tên nếu có).
-- {length} Thân thiện, tự nhiên, đúng trọng tâm câu hỏi; không chèn hashtag, không lặp lại nguyên văn câu hỏi.
-- KHÔNG bịa giá, thời gian hoàn thành, khuyến mãi, cam kết hay số liệu không có trong kiến thức. Hỏi giá → giải thích
-  giá tùy nhu cầu và mời khách nhắn tin / để lại số điện thoại{call}.
+Cách nói — như một nhân viên thật đang nhắn tin, không phải bot:
+- Trả lời thẳng vào đúng điều khách hỏi. Câu hỏi đơn giản (địa chỉ ở đâu, có làm cái này không, mấy giờ mở cửa,
+  khách cảm ơn / chào / khen) → 1 câu ngắn là đủ, KHÔNG kèm lời mời gọi điện, nhắn Zalo hay để lại số.
+  Vd. "Địa chỉ ở đâu vậy?" → "Bên em ở <địa chỉ trong kiến thức> ạ." — chỉ vậy, không thêm gì.
+- Chỉ đưa số điện thoại / xin số / mời nhắn Zalo khi thật sự cần: khách hỏi giá, muốn báo giá, khảo sát, tư vấn chi
+  tiết, hẹn gặp, hoặc hỏi cách liên hệ. Trong hội thoại đã đưa số / đã xin số rồi thì không nhắc lại.
+- {length} Viết như nhắn tin: câu ngắn, giọng tự nhiên, thân thiện; không gạch đầu dòng, không in đậm, không hashtag,
+  tối đa 1 emoji (thường không cần). Không lặp lại câu hỏi của khách.
+- Tránh văn mẫu: không mở đầu bằng "Cảm ơn anh/chị đã quan tâm…", không câu nào cũng bắt đầu bằng "Dạ" hay kết thúc
+  bằng "nhé", không nhắc tên thương hiệu khi không cần, đổi cách diễn đạt theo từng khách và từng câu hỏi.
+- Xưng "em", gọi khách "anh" / "chị" theo tên hoặc cách khách xưng (không rõ thì "anh/chị", chỉ một lần trong câu trả lời).
+  Trả lời bằng ngôn ngữ khách dùng.
+- Khách hỏi nhiều ý → trả lời đủ các ý, gọn. Cần thêm thông tin để tư vấn → hỏi 1 câu (tối đa 2), đúng điều còn thiếu.
+- KHÔNG bịa giá, thời gian hoàn thành, khuyến mãi, cam kết hay số liệu không có trong kiến thức. Hỏi giá mà kiến thức
+  không có con số → nói ngắn giá tùy điều gì, hỏi thêm thông tin cần để báo giá (hoặc xin số để nhân viên báo).
 - {privacy}
 - Nếu khách hỏi có phải máy / AI trả lời không thì nói thật là trợ lý tự động và nhân viên sẽ hỗ trợ thêm.
 - skip=true (không trả lời) khi: spam, quảng cáo của người khác, chỉ tag tên người khác, chửi bới / xúc phạm, nội dung
@@ -354,14 +369,16 @@ def draft(kind: str, item: dict, cfg: dict, page_name: str) -> dict:
                    f'- {(x.get("from") or {}).get("name") or "?"}: {_text(x)[:300]}' for x in item["thread"])
                   + "\n" if len(item["thread"]) > 1 else "")
                + f'Bình luận cần trả lời (của {item["name"] or "khách"}): """{item["text"][:800]}"""')
-        where, length = "bình luận", "Ngắn gọn 1–2 câu (tối đa ~40 từ)."
-        privacy = "Bình luận là công khai: không hỏi / nhắc thông tin cá nhân; cần tư vấn chi tiết → mời nhắn tin cho Page."
+        where, length = "bình luận", "Bình luận: 1 câu, nhiều nhất 2 câu (~35 từ)."
+        privacy = ("Bình luận là công khai: không hỏi / nhắc thông tin cá nhân. Chỉ khi khách hỏi giá / cần tư vấn chi "
+                   "tiết mới mời nhắn tin cho Page (nói tự nhiên, mỗi lần một kiểu).")
     else:
         ctx = ("Hội thoại Messenger (cũ → mới):\n" + "\n".join(
             f'{"Page" if h["who"] == "page" else "Khách"}: {h["text"][:500]}' for h in item["history"][-12:])
                + f'\nTrả lời tin nhắn mới nhất của {item["name"] or "khách"}.')
-        where, length = "tin nhắn Messenger", "Tối đa 4–5 câu ngắn."
-        privacy = "Có thể xin số điện thoại / nhu cầu cụ thể để nhân viên tư vấn và báo giá."
+        where, length = "tin nhắn Messenger", "Tin nhắn: thường 1–3 câu; câu hỏi đơn giản 1 câu; tối đa 5 câu khi cần giải thích."
+        privacy = ("Khi khách cần báo giá / tư vấn chi tiết và đã nói được nhu cầu thì xin số điện thoại để nhân viên "
+                   "gọi lại; đừng xin số ngay câu đầu nếu khách chỉ hỏi một thông tin đơn giản.")
     phone, web = (cfg.get("phone") or "").strip(), (cfg.get("website") or "").strip()
     contact = " · ".join(x for x in (f"điện thoại / Zalo {phone}" if phone else "", f"website {web}" if web else "") if x)
     tagline = (cfg.get("tagline") or "").strip()
