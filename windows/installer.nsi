@@ -16,6 +16,8 @@ SetCompressorDictSize 64
 !endif
 
 !define NAME "LA Social Inbox"
+!define PUBLISHER "Linh Anh Digital"
+!define WEBSITE "https://linhanhdigital.com"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LASocialInbox"
 
 Name "${NAME}"
@@ -24,14 +26,15 @@ InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel user
 ManifestDPIAware true
-BrandingText "${NAME} ${VERSION}"
+BrandingText "${NAME} ${VERSION} · ${PUBLISHER}"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "Cài đặt ${NAME}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "MIT License"
+VIAddVersionKey "CompanyName" "${PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "© 2026 ${PUBLISHER}"
 
 !include "MUI2.nsh"
 !define MUI_ICON "app.ico"
@@ -72,7 +75,8 @@ Section "Cài đặt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${NAME}"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${WEBSITE}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\app.ico"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'

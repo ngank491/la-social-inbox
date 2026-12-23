@@ -20,6 +20,7 @@ nav = st.navigation([
     st.Page(str(here / "ket_noi.py"), title="Kết nối tài khoản", icon=":material/link:"),
     st.Page(str(here / "cai_dat.py"), title="Cài đặt AI", icon=":material/smart_toy:"),
     _update_page,
+    st.Page(str(here / "gioi_thieu.py"), title="Giới thiệu", icon=":material/info:"),
 ], position="top")
 _user = st.context.headers.get("X-Auth-User")
 if _user:  # đăng nhập qua cổng xác thực (Caddy forward_auth đặt X-Auth-User)
@@ -31,4 +32,8 @@ if _new and nav != _update_page:
     with st.container(border=True, horizontal=True, vertical_alignment="center"):
         st.markdown(f":material/system_update_alt: Có bản mới **{_new['version']}**.")
         st.page_link(_update_page, label="Xem và cập nhật")
-nav.run()
+_body = st.container()                            # vẽ cuối trang trước, vì trang có thể gọi st.stop()
+st.caption("© 2026 LA Social Inbox · Ý tưởng & phát triển bởi [Linh Anh Digital](https://linhanhdigital.com)",
+           text_alignment="center")
+with _body:
+    nav.run()
