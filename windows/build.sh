@@ -1,6 +1,6 @@
 #!/bin/bash
 # Dựng bản cài đặt Windows (dist/LA-Social-Inbox-Setup-<phiên bản>.exe) — chạy trên Linux, cần: python3 + pip, curl,
-# unzip, makensis (apt install nsis). Không cần Windows. PYTHON=<python có pip> nếu python3 của máy không có pip.
+# unzip, node + npm, makensis (apt install nsis). Không cần Windows. PYTHON=<python có pip> nếu python3 của máy không có pip.
 #   bash windows/build.sh [phiên bản]     (phiên bản lấy từ lasi/version.py)
 # Gồm: Python nhúng cho Windows, thư viện trong requirements.txt (bản win_amd64), mã lasi/ + webui/, ffprobe.exe (FFmpeg LGPL).
 set -euo pipefail
@@ -12,6 +12,8 @@ if [ -n "${1:-}" ] && [ "$1" != "$VERSION" ]; then      # lệch số thì phầ
 fi
 PYVER=3.12.10
 PYTAG=312
+NODEVER=24.19.0
+NODESHA=57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73      # nodejs.org/dist/v<bản>/SHASUMS256.txt
 FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-8.1.zip
 BUILD=build
 STAGE=$BUILD/stage
@@ -67,7 +69,19 @@ unzip -q -j -o "$DL/ffmpeg.zip" "*/bin/ffprobe.exe" -d "$STAGE/bin"
 unzip -q -j -o "$DL/ffmpeg.zip" "*/LICENSE.txt" -d "$STAGE/bin"
 mv "$STAGE/bin/LICENSE.txt" "$STAGE/bin/FFmpeg-LICENSE.txt"
 
-# 5. Đóng gói
+# 5. Bộ kết nối Zalo: node.exe + mã + thư viện (thuần JavaScript nên cài trên Linux dùng được cho Windows)
+[ -s "$DL/node-$NODEVER.zip" ] || curl -fsSL -o "$DL/node-$NODEVER.zip" "https://nodejs.org/dist/v$NODEVER/node-v$NODEVER-win-x64.zip"
+echo "$NODESHA  $DL/node-$NODEVER.zip" | sha256sum -c --quiet -
+unzip -q -j -o "$DL/node-$NODEVER.zip" "*/node.exe" -d "$STAGE/bin"
+unzip -q -p "$DL/node-$NODEVER.zip" "node-v$NODEVER-win-x64/LICENSE" > "$STAGE/bin/Node-LICENSE.txt"
+mkdir -p "$STAGE/app/zalo"
+cp -r ../zalo/src ../zalo/package.json ../zalo/package-lock.json "$STAGE/app/zalo/"
+(cd "$STAGE/app/zalo" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+if find "$STAGE/app/zalo/node_modules" -name "*.node" | grep -q .; then
+  echo "Có thư viện Zalo biên dịch riêng cho Linux, không dùng được trên Windows." >&2; exit 1
+fi
+
+# 6. Đóng gói
 mkdir -p ../dist
 makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUTFILE="../dist/LA-Social-Inbox-Setup-$VERSION.exe" installer.nsi
 ls -la "../dist/LA-Social-Inbox-Setup-$VERSION.exe"

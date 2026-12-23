@@ -3,6 +3,7 @@
 - giao diện web (Streamlit) ở http://127.0.0.1:8504, tự mở trình duyệt;
 - đọc + trả lời Facebook mỗi 2 phút (và ngay khi webhook báo có tin mới);
 - đăng bài đến giờ mỗi phút (và ngay khi có lịch mới);
+- bộ kết nối Zalo cá nhân 127.0.0.1:8796 (Node.js, thư mục zalo/);
 - webhook Messenger 127.0.0.1:8100 (chỉ dùng được khi bạn tự mở địa chỉ HTTPS trỏ về đây).
 
 Tắt cửa sổ là tắt phần mềm (tự trả lời dừng theo).   python -m lasi.win_app [--no-browser]
@@ -26,7 +27,7 @@ PY = sys.executable
 def _env() -> dict:
     from lasi import paths
     env = dict(os.environ, LASI_HOME=str(paths.ROOT), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
-               PYTHONDONTWRITEBYTECODE="1", LASI_LAUNCHER="1")
+               PYTHONDONTWRITEBYTECODE="1", LASI_LAUNCHER="1", LASI_PYTHON=PY)
     # ffprobe.exe đi kèm bản cài: <thư mục cài>\bin
     for d in (Path(PY).parent / "bin", Path(PY).parent.parent / "bin"):
         if (d / "ffprobe.exe").exists() or (d / "ffprobe").exists():
@@ -163,7 +164,7 @@ def main() -> int:
         return 1
 
     env = _env()
-    from lasi import paths, update
+    from lasi import paths, update, zalo
     from lasi.version import VERSION
     for d in (paths.DATA, paths.STATE, paths.AUTH, paths.VIDEOS):
         d.mkdir(parents=True, exist_ok=True)
@@ -175,6 +176,11 @@ def main() -> int:
                                "--browser.gatherUsageStats=false", "--client.toolbarMode=minimal",
                                "--server.maxUploadSize=1024", "--global.developmentMode=false"], env)
     daemons = [ui, Daemon("Webhook", [PY, "-m", "lasi.fb_webhook"], env, give_up=3)]
+    zalo_cmd = zalo.command(PY)
+    if zalo_cmd:
+        daemons.append(Daemon("Zalo", zalo_cmd, env, give_up=5))
+    else:
+        _say("Chưa có Node.js hoặc thư viện Zalo: bỏ qua phần Zalo, phần còn lại vẫn chạy bình thường.")
     jobs = [Job("Trả lời Facebook", "lasi.fb_inbox", 120, paths.FBINBOX_TRIGGER, env, 15 * 60),
             Job("Đăng bài", "lasi.social_worker", 60, paths.SOCIAL_TRIGGER, env, 60 * 60)]
     opened = no_browser

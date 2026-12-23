@@ -40,4 +40,7 @@ SOFTWARE.
 - Python (bản nhúng cho Windows) — Python Software Foundation License, https://www.python.org
 - Các thư viện trong `requirements.txt` và thư viện phụ thuộc của chúng — mỗi thư viện giữ giấy phép riêng (file giấy
   phép nằm trong thư mục `*.dist-info` của thư viện sau khi cài).
+- `node.exe` (Node.js) — MIT và các giấy phép đi kèm, xem `bin/Node-LICENSE.txt`, https://nodejs.org — để chạy phần Zalo.
+- `zca-js` (MIT, https://github.com/RFS-ADRENO/zca-js) và thư viện phụ thuộc — giấy phép nằm trong thư mục của từng thư viện ở
+  `app/zalo/node_modules`.
 - `ffprobe.exe` từ FFmpeg (bản LGPL) — GNU LGPL 2.1 trở lên, https://ffmpeg.org — để đọc kích thước / thời lượng video.

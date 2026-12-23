@@ -1,0 +1,11 @@
+{
+  "name": "la-social-inbox-zalo",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Ket noi Zalo ca nhan cho LA Social Inbox: gom tin, nhap cho duyet, gui",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --test" },
+  "dependencies": { "zca-js": "2.4.0" }
+}
