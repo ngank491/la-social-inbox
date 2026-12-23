@@ -58,8 +58,10 @@ Khi mở giao diện, phần mềm hỏi GitHub mỗi 6 giờ xem có bản phá
 hiện thông báo: bấm **Xem và cập nhật → Tải và cài**. File cài chỉ được chạy khi khớp mã SHA-256 GitHub công bố. Bản 1.0.0
 chưa có chức năng này nên cần tải và cài bản mới bằng tay một lần.
 
-Phát hành bản mới: tăng số trong `lasi/version.py`, chạy `bash windows/build.sh`, tạo release có tag `v<phiên bản>` trên
-GitHub và đính kèm đúng file `LA-Social-Inbox-Setup-<phiên bản>.exe`.
+Phát hành bản mới: tăng số trong `lasi/version.py`, đưa vào `main`, rồi trên GitHub vào **Actions → Bản cài Windows → Run
+workflow**. GitHub chạy kiểm thử, dựng file cài, cài thử trên Windows và tạo **bản phát hành nháp** ở mục Releases. Tải về
+thử, sửa phần mô tả rồi bấm **Publish release** — lúc đó phần mềm của người dùng mới báo có bản mới. (Làm tay: chạy `bash
+windows/build.sh`, tạo release có tag `v<phiên bản>`, đính kèm đúng file `LA-Social-Inbox-Setup-<phiên bản>.exe`.)
 
 ## Cài trên máy chủ Linux
 
