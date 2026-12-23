@@ -1,11 +1,15 @@
 #!/bin/bash
 # Dựng bản cài đặt Windows (dist/LA-Social-Inbox-Setup-<phiên bản>.exe) — chạy trên Linux, cần: python3 + pip, curl,
 # unzip, makensis (apt install nsis). Không cần Windows. PYTHON=<python có pip> nếu python3 của máy không có pip.
-#   bash windows/build.sh [phiên bản]
+#   bash windows/build.sh [phiên bản]     (phiên bản lấy từ lasi/version.py)
 # Gồm: Python nhúng cho Windows, thư viện trong requirements.txt (bản win_amd64), mã lasi/ + webui/, ffprobe.exe (FFmpeg LGPL).
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${1:-1.0.0}"
+VERSION="$(sed -n 's/^VERSION = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' ../lasi/version.py)"
+[ -n "$VERSION" ] || { echo "Không đọc được phiên bản trong lasi/version.py" >&2; exit 1; }
+if [ -n "${1:-}" ] && [ "$1" != "$VERSION" ]; then      # lệch số thì phần mềm sẽ báo cập nhật sai
+  echo "lasi/version.py ghi $VERSION, khác $1 — sửa lasi/version.py trước." >&2; exit 1
+fi
 PYVER=3.12.10
 PYTAG=312
 FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-8.1.zip
