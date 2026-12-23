@@ -41,8 +41,32 @@ STATUS = {"scheduled": "Chờ đăng", "posting": "Đang đăng", "done": "Đã 
 UA = {"User-Agent": "LASocialInbox/1.0"}
 
 
+_SECRET = re.compile(r"""((?:access_token|refresh_token|fb_exchange_token|client_secret|appsecret_proof|[?&]code)
+                         ["']?\s*[:=]\s*["']?)[^&\s"',)}]+""", re.IGNORECASE | re.VERBOSE)
+_BARE_TOKEN = re.compile(r"\bEAA[A-Za-z0-9]{12,}|(?<=Bearer )\S+|(?<=OAuth )[A-Za-z0-9._-]{20,}")
+
+
+def redact(text) -> str:
+    """Che token / secret trong chữ sẽ ghi nhật ký hoặc hiện lên giao diện."""
+    return _BARE_TOKEN.sub("***", _SECRET.sub(r"\1***", str(text)))
+
+
 class SocialError(RuntimeError):
-    pass
+    """Lỗi hiện cho người dùng và ghi nhật ký: luôn được che token."""
+
+    def __init__(self, message=""):
+        super().__init__(redact(message))
+
+
+def net_error(e: requests.RequestException) -> str:
+    """Mô tả lỗi mạng KHÔNG kèm địa chỉ gọi: str(e) của requests chứa cả URL, có thể có access_token."""
+    if isinstance(e, requests.Timeout):
+        return "quá thời gian chờ"
+    if isinstance(e, requests.exceptions.SSLError):
+        return "lỗi bảo mật SSL"
+    if isinstance(e, requests.ConnectionError):
+        return "mất kết nối mạng"
+    return type(e).__name__
 
 
 # ---------------------------------------------------------------- lưu trữ
@@ -132,7 +156,7 @@ def _req(method: str, url: str, **kw) -> dict:
     try:
         r = requests.request(method, url, **kw)
     except requests.RequestException as e:
-        raise SocialError(f"Không kết nối được tới {urlparse(url).netloc}: {e}") from None
+        raise SocialError(f"Không kết nối được tới {urlparse(url).netloc}: {net_error(e)}") from None
     try:
         data = r.json()
     except ValueError:
@@ -401,7 +425,7 @@ def _youtube(acc, post) -> dict:
             r = requests.put(loc, data=f, timeout=(30, 1800),
                              headers={**UA, "Content-Type": "video/mp4", "Content-Length": str(size)})
     except requests.RequestException as e:
-        raise SocialError(f"Lỗi mạng khi tải lên YouTube: {e}") from None
+        raise SocialError(f"Lỗi mạng khi tải lên YouTube: {net_error(e)}") from None
     if r.status_code >= 400:
         raise SocialError(_err(r.json() if r.content else {}, r.status_code))
     vid = r.json()["id"]
@@ -587,7 +611,7 @@ def _tiktok(acc, post) -> dict:
                     "Content-Type": "video/mp4", "Content-Length": str(len(body)),
                     "Content-Range": f"bytes {start}-{end}/{size}"})
             except requests.RequestException as e:
-                raise SocialError(f"Lỗi mạng khi tải lên TikTok: {e}") from None
+                raise SocialError(f"Lỗi mạng khi tải lên TikTok: {net_error(e)}") from None
             if r.status_code not in (200, 201, 206):
                 raise SocialError(f"TikTok không nhận phần {k + 1}/{count}: HTTP {r.status_code} {r.text[:200]}")
     status, post_ids = "", []

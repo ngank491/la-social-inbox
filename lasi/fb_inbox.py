@@ -16,6 +16,8 @@ báo có tin mới). Thông tin doanh nghiệp nhập riêng cho từng page; vi
   người thật trả lời trước lúc đó (resume).
 - Quyền token: pages_read_engagement + pages_read_user_content + pages_manage_engagement (bình luận),
   pages_messaging (tin nhắn; chỉ trả lời trong 24 giờ kể từ tin của khách — messaging_type RESPONSE).
+- Gửi lỗi (mạng, Facebook báo lỗi): giữ câu trả lời và thử lại theo RETRY_DELAYS; hết lượt hoặc sắp quá 24 giờ → đánh dấu
+  "Cần nhân viên". Trước khi gửi lại có đối chiếu xem câu đó thật ra đã tới khách chưa (vd. mất mạng lúc chờ trả lời).
 Lưu trữ: data/state/fb_inbox.json (cấu hình từng page, mã đã xử lý, nhật ký 300 dòng gần nhất).
 """
 import contextlib
@@ -43,6 +45,8 @@ MSG_READ = 25                    # số tin gần nhất đọc mỗi hội tho�
 SENT_KEEP = 3000                 # mã + chữ các câu AI đã gửi (để nhận ra tin nào của Page là người thật gõ)
 AUTO_GAP = 10                    # tin của Page gửi trong vòng bấy nhiêu giây sau tin trước = tự động, không phải người thật
 PAUSE_HOURS = 12
+RETRY_DELAYS = (120, 600, 1800, 3600)      # gửi lỗi → thử lại sau bấy nhiêu giây; hết danh sách thì chuyển nhân viên
+RETRY_STALE = 6 * 3600           # quá hẹn thử lại lâu vậy mà việc không còn chờ trả lời → thôi
 SYSTEM_MSG = re.compile(r"^(Bạn có thể gọi cho .+ trong 7 ngày tới|You can now call .+ for the next 7 days|.+ can now call you)\.?$",
                         re.IGNORECASE)
 
@@ -59,6 +63,7 @@ def _locked():
         data.setdefault("sent", {})       # acc_id → [{"id": mã đã chuẩn hóa, "t": chữ đã chuẩn hóa}]
         data.setdefault("paused", {})     # acc_id → {khóa: {kind, name, text, human_at, until}} (ảnh chụp lượt gần nhất)
         data.setdefault("resume", {})     # acc_id → {khóa: lúc bấm "Bật lại"}
+        data.setdefault("retry", {})      # acc_id → {khóa: {n, next, entry}} câu gửi lỗi đang chờ thử lại
         yield data
         tmp = str(STATE) + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -122,6 +127,8 @@ def _bot_marks(d: dict, acc_id: str) -> tuple[set, set]:
     for x in d["sent"].get(acc_id) or []:
         ids.add(x.get("id"))
         texts.add(x.get("t"))
+    for x in (d["retry"].get(acc_id) or {}).values():      # gửi báo lỗi nhưng có thể đã tới khách: vẫn là câu của AI
+        texts.add(_norm(x["entry"].get("reply")))
     for x in d["log"]:
         if x.get("acc") == acc_id and x.get("status") == "đã trả lời":
             if x.get("remote"):
@@ -146,21 +153,27 @@ def mark_seen(acc_id: str, at: int) -> None:
 
 # ---------------------------------------------------------------- Graph API
 
-def _g(tok: str, path: str, **q) -> dict:
-    r = requests.get(f"https://graph.facebook.com/{social.GRAPH}/{path}", params=dict(q, access_token=tok), timeout=40)
-    data = r.json() if r.content else {}
+def _graph(method: str, path: str, **kw) -> dict:
+    """Mọi lỗi đều thành SocialError (đã che token): lỗi gốc của requests chứa cả địa chỉ gọi, có access_token."""
+    try:
+        r = requests.request(method, f"https://graph.facebook.com/{social.GRAPH}/{path}", timeout=40, **kw)
+    except requests.RequestException as e:
+        raise social.SocialError(f"Không kết nối được tới Facebook: {social.net_error(e)}") from None
+    try:
+        data = r.json() if r.content else {}
+    except ValueError:
+        raise social.SocialError(f"HTTP {r.status_code}: Facebook trả về nội dung không đọc được") from None
     if r.status_code >= 400 or "error" in data:
         raise social.SocialError(f"HTTP {r.status_code}: {(data.get('error') or {}).get('message') or r.text[:200]}")
     return data
+
+
+def _g(tok: str, path: str, **q) -> dict:
+    return _graph("GET", path, params=dict(q, access_token=tok))
 
 
 def _p(tok: str, path: str, payload: dict) -> dict:
-    r = requests.post(f"https://graph.facebook.com/{social.GRAPH}/{path}", json=dict(payload, access_token=tok),
-                      timeout=40)
-    data = r.json() if r.content else {}
-    if r.status_code >= 400 or "error" in data:
-        raise social.SocialError(f"HTTP {r.status_code}: {(data.get('error') or {}).get('message') or r.text[:200]}")
-    return data
+    return _graph("POST", path, json=dict(payload, access_token=tok))
 
 
 def _ts(iso: str) -> int:
@@ -205,7 +218,8 @@ def _text(c: dict) -> str:
 
 
 def new_comments(tok: str, page: str, since: int, done: set, bot: tuple[set, set] | None = None, pause: int = 0,
-                 resumed: dict | None = None, held: list | None = None) -> list[dict]:
+                 resumed: dict | None = None, held: list | None = None, retry: dict | None = None,
+                 arrived: dict | None = None) -> list[dict]:
     """bot = (mã, chữ) câu AI đã gửi; pause > 0: bỏ qua chuỗi bình luận có người thật của Page trả lời trong pause giây
     gần đây (ghi vào held)."""
     seen, out = set(), []
@@ -227,6 +241,11 @@ def new_comments(tok: str, page: str, since: int, done: set, bot: tuple[set, set
                     human[root] = max(human.get(root, 0), t)
         for c in cs:
             k = _cid(c["id"])
+            if retry and k in retry and k not in done:
+                hit = _arrived_comment(c, cs, page, retry[k])
+                if hit:
+                    arrived[k] = hit
+                    continue
             if k in seen or k in done or k in answered:
                 continue
             seen.add(k)
@@ -284,8 +303,29 @@ def _human_at(msgs: list[dict], page: str, ids: set, texts: set) -> int:
     return human
 
 
+def _arrived_comment(c: dict, cs: list[dict], page: str, waiting: dict) -> str | None:
+    """Mã câu trả lời nếu câu báo gửi lỗi thật ra đã nằm trong chuỗi bình luận, sau bình luận c."""
+    root, want = _cid((c.get("parent") or c)["id"]), _norm(waiting["entry"].get("reply"))
+    return next((x["id"] for x in cs if (x.get("from") or {}).get("id") == page and x.get("parent")
+                 and _cid(x["parent"]["id"]) == root and x["created_time"] >= c["created_time"]
+                 and _norm(x.get("message")) == want), None)
+
+
+def _arrived_messages(msgs: list[dict], page: str, retry: dict, arrived: dict) -> None:
+    """Như trên, cho hội thoại Messenger (msgs mới → cũ)."""
+    for i, m in enumerate(msgs):
+        k = "m" + m["id"]
+        if k in retry:
+            want = _norm(retry[k]["entry"].get("reply"))
+            hit = next((x["id"] for x in msgs[:i] if (x.get("from") or {}).get("id") == page
+                        and _norm(x.get("message")) == want), None)
+            if hit:
+                arrived[k] = hit
+
+
 def new_messages(tok: str, page: str, since: int, done: set, bot: tuple[set, set] | None = None, pause: int = 0,
-                 resumed: dict | None = None, held: list | None = None) -> list[dict]:
+                 resumed: dict | None = None, held: list | None = None, retry: dict | None = None,
+                 arrived: dict | None = None) -> list[dict]:
     data = _g(tok, f"{page}/conversations", platform="messenger", limit=20,
               fields=f"id,updated_time,participants,messages.limit({MSG_READ}){{id,from,message,created_time}}")
     out = []
@@ -294,6 +334,8 @@ def new_messages(tok: str, page: str, since: int, done: set, bot: tuple[set, set
         if _ts(conv["updated_time"]) < since:
             continue
         msgs = (conv.get("messages") or {}).get("data") or []      # mới nhất trước
+        if retry:
+            _arrived_messages(msgs, page, retry, arrived)
         if not msgs or (msgs[0].get("from") or {}).get("id") == page:
             continue
         last = msgs[0]
@@ -321,7 +363,7 @@ def new_messages(tok: str, page: str, since: int, done: set, bot: tuple[set, set
         hist = [{"who": "page" if (m.get("from") or {}).get("id") == page else "khach", "text": m.get("message") or ""}
                 for m in reversed(msgs)]
         out.append({"key": k, "psid": cust["id"], "name": cust.get("name") or "", "text": last.get("message") or "",
-                    "history": hist, "page": page})
+                    "history": hist, "page": page, "expires": t + MSG_WINDOW})
     return out
 
 
@@ -394,8 +436,29 @@ def draft(kind: str, item: dict, cfg: dict, page_name: str) -> dict:
 
 # ---------------------------------------------------------------- vòng chạy
 
-def _record(acc_id: str, key: str, entry: dict) -> None:
+def _log(d: dict, entry: dict) -> None:
+    """Thêm một dòng nhật ký; việc đang chờ thử lại chỉ giữ một dòng (dòng mới thay dòng lỗi trước)."""
+    d["log"] = [x for x in d["log"] if not (x.get("next_try") and x.get("acc") == entry["acc"]
+                                            and x.get("key") == entry["key"])]
+    d["log"].append(entry)
+    d["log"] = d["log"][-LOG_KEEP:]
+
+
+def _record(acc_id: str, key: str, entry: dict, expires: int | None = None) -> None:
+    """Ghi kết quả. Gửi lỗi: hẹn thử lại, chưa tính là xong; hết lượt (hoặc quá hạn expires) → cần nhân viên."""
+    now = int(time.time())
+    entry = dict(entry, acc=acc_id, key=key, at=now)
     with _locked() as d:
+        waiting = d["retry"].setdefault(acc_id, {})
+        tries = (waiting.pop(key, None) or {}).get("n", 0) + 1
+        if entry.get("status") == "lỗi":
+            nxt = now + RETRY_DELAYS[tries - 1] if tries <= len(RETRY_DELAYS) else None
+            if nxt and not (expires and nxt >= expires):
+                waiting[key] = {"n": tries, "next": nxt,
+                                "entry": {k: v for k, v in entry.items() if k not in ("status", "error", "at")}}
+                _log(d, dict(entry, tries=tries, next_try=nxt))
+                return
+            entry.update(tries=tries, handover=True, reason=f"Không gửi được sau {tries} lần thử, cần trả lời tay")
         if entry.get("status") == "đã trả lời":
             sent = d["sent"].setdefault(acc_id, [])
             sent.append({"id": _mid(str(entry.get("remote") or ""), entry.get("kind")) or None,
@@ -404,8 +467,17 @@ def _record(acc_id: str, key: str, entry: dict) -> None:
         done = d["done"].setdefault(acc_id, [])
         done.append(key)
         d["done"][acc_id] = done[-DONE_KEEP:]
-        d["log"].append(dict(entry, acc=acc_id, at=int(time.time())))
-        d["log"] = d["log"][-LOG_KEEP:]
+        _log(d, entry)
+
+
+def _drop_stale(d: dict, acc_id: str, now: int) -> None:
+    """Bỏ hẹn thử lại đã quá lâu: người thật đã trả lời, khách nhắn tiếp, hoặc page đã tắt rồi bật lại."""
+    waiting = d["retry"].get(acc_id) or {}
+    for key in [k for k, v in waiting.items() if now - v["next"] > RETRY_STALE]:
+        del waiting[key]
+        for x in d["log"]:
+            if x.get("acc") == acc_id and x.get("key") == key and x.pop("next_try", None):
+                x["error"] = f"{x.get('error', '')} · đã thôi thử lại vì việc này không còn chờ trả lời"
 
 
 def _send_msg(tok: str, page: str, psid: str, text: str) -> dict:
@@ -426,7 +498,8 @@ def _send_msg(tok: str, page: str, psid: str, text: str) -> dict:
 
 def _handle(acc: dict, cfg: dict, kind: str, item: dict, dry: bool) -> dict:
     tok = social._token(acc)
-    res = draft(kind, item, cfg, acc["name"])
+    # thử lại: dùng đúng câu đã viết, không gọi AI lần nữa
+    res = item.get("written") or draft(kind, item, cfg, acc["name"])
     entry = {"kind": kind, "name": item["name"], "text": item["text"][:500], "reply": res["reply"],
              "skip": res["skip"], "handover": res["handover"], "reason": res["reason"], "ai": res["ai"]}
     if dry:
@@ -442,7 +515,7 @@ def _handle(acc: dict, cfg: dict, kind: str, item: dict, dry: bool) -> dict:
             entry.update(status="lỗi", error=str(e)[:300])
     else:
         entry["status"] = "bỏ qua"
-    _record(acc["id"], item["key"], entry)
+    _record(acc["id"], item["key"], entry, item.get("expires"))
     return entry
 
 
@@ -459,11 +532,21 @@ def pending(acc_id: str) -> list[tuple[str, dict]]:
     resumed = d["resume"].get(acc_id) or {}
     held: list[dict] = []
     items: list[tuple[str, dict]] = []
+    retry = {k: v for k, v in (d["retry"].get(acc_id) or {}).items() if k not in done}
+    arrived: dict[str, str] = {}
     if cfg.get("messages"):
-        items += [("message", x) for x in new_messages(tok, page, since, done, bot, pause, resumed, held)]
+        items += [("message", x) for x in new_messages(tok, page, since, done, bot, pause, resumed, held,
+                                                       retry, arrived)]
     if cfg.get("comments"):
-        items += [("comment", x) for x in new_comments(tok, page, since, done, bot, pause, resumed, held)]
+        items += [("comment", x) for x in new_comments(tok, page, since, done, bot, pause, resumed, held,
+                                                       retry, arrived)]
+    for key, remote in arrived.items():       # báo lỗi nhưng thật ra đã tới khách → ghi là đã trả lời, không gửi lại
+        _record(acc_id, key, dict(retry[key]["entry"], status="đã trả lời", remote=remote))
+    now = int(time.time())
+    items = [(kind, dict(x, written=retry[x["key"]]["entry"]) if x["key"] in retry else x) for kind, x in items
+             if x["key"] not in retry or retry[x["key"]]["next"] <= now]
     with _locked() as dd:
+        _drop_stale(dd, acc_id, now)
         snap = {}
         for h in held:
             if h["key"] not in snap or h["human_at"] > snap[h["key"]]["human_at"]:

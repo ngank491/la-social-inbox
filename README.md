@@ -17,6 +17,9 @@ Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy 
 trong một số giờ (mặc định 12). Phần mềm nhớ mọi câu AI đã gửi để phân biệt với câu của người thật, bỏ qua thông báo hệ
 thống của Meta, lời chào quảng cáo và trả lời tự động của Business Suite.
 
+**Gửi lỗi thì tự thử lại:** mất mạng hoặc Facebook báo lỗi → gửi lại sau 2, 10, 30 và 60 phút, dùng đúng câu đã viết và
+kiểm tra trước để không gửi trùng. Vẫn không được thì đánh dấu "Cần nhân viên".
+
 Chỉ dùng **API chính thức** (Graph API, YouTube Data API v3, TikTok Content Posting API).
 
 ## Thành phần
@@ -95,6 +98,8 @@ Chạy thử một lượt (đọc + AI viết, không gửi):
 cd /opt/la-social-inbox
 sudo -u lasi env LASI_HOME=/opt/la-social-inbox venv/bin/python -m lasi.fb_inbox --dry
 ```
+
+Chạy kiểm thử (không gọi Facebook hay AI thật): `venv/bin/python -m unittest discover tests`
 
 ## Giấy phép
 
