@@ -4,6 +4,8 @@ Phần mềm kết nối **Fanpage Facebook** để **AI tự trả lời bình 
 Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy trên **máy tính Windows** (có bản cài đặt) hoặc
 **máy chủ Linux** của bạn. Có thêm trang **Zalo** để AI soạn trả lời cho Zalo cá nhân.
 
+Phát triển bởi [Linh Anh Digital](https://linhanhdigital.com).
+
 ## Tính năng
 
 | Trang | Làm gì |
@@ -13,6 +15,7 @@ Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy 
 | Đăng video | Tải video từ máy lên, đặt lịch hoặc rải đều, AI viết tiêu đề + mô tả từ ghi chú, lịch đăng, đăng lại |
 | Kết nối tài khoản | Dùng ứng dụng nhà phát triển của chính bạn cho Facebook, YouTube, TikTok (đăng nhập kiểu "dán link") |
 | Cập nhật | Báo khi có bản phát hành mới trên GitHub; bản Windows tải và mở trình cài đặt ngay trong phần mềm |
+| Giới thiệu | Phiên bản, tính năng, thông tin liên hệ Linh Anh Digital |
 | Cài đặt AI | Thứ tự dùng AI: ChatGPT đăng nhập bằng mã (nhiều tài khoản xoay vòng), key Gemini, key AI trả phí (OpenAI, Claude, Gemini, DeepSeek, OpenRouter, xAI, API tương thích OpenAI); theo dõi chi phí |
 
 **Tự dừng khi người thật trả lời:** nếu nhân viên của Page trả lời một hội thoại / chuỗi bình luận, AI nhường hội thoại đó
@@ -132,5 +135,12 @@ Chạy kiểm thử (không gọi Facebook hay AI thật): `venv/bin/python -m u
 
 MIT License — xem `LICENSE`.
 
+**Tên và logo LA Social Inbox / Linh Anh Digital** là dấu hiệu nhận diện của Linh Anh Digital, không thuộc giấy phép MIT:
+không dùng để giới thiệu sản phẩm khác như thể do Linh Anh Digital làm ra.
+
 Riêng phần đăng nhập ChatGPT (`lasi/codex_oauth.py`, `webui/codex_login.py`) dựa trên mã của một dự án MIT khác;
 thông báo bản quyền gốc và danh sách phần mềm đóng gói trong bản cài Windows ở `THIRD-PARTY-NOTICES.md`.
+
+---
+
+Ý tưởng & phát triển: **Linh Anh Digital** · [linhanhdigital.com](https://linhanhdigital.com) · 📞 0328 083 886 · ✉️ hotro@linhanhdigital.com
