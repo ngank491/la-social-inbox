@@ -11,6 +11,7 @@ Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy 
 | Trả lời Facebook | Bật tự trả lời từng Fanpage; thông tin doanh nghiệp + kiến thức cho AI; nhật ký; danh sách việc "Cần nhân viên"; thử câu trả lời của AI (không gửi); webhook |
 | Đăng video | Tải video từ máy lên, đặt lịch hoặc rải đều, AI viết tiêu đề + mô tả từ ghi chú, lịch đăng, đăng lại |
 | Kết nối tài khoản | Dùng ứng dụng nhà phát triển của chính bạn cho Facebook, YouTube, TikTok (đăng nhập kiểu "dán link") |
+| Cập nhật | Báo khi có bản phát hành mới trên GitHub; bản Windows tải và mở trình cài đặt ngay trong phần mềm |
 | Cài đặt AI | Thứ tự dùng AI: ChatGPT đăng nhập bằng mã (nhiều tài khoản xoay vòng), key Gemini, key AI trả phí (OpenAI, Claude, Gemini, DeepSeek, OpenRouter, xAI, API tương thích OpenAI); theo dõi chi phí |
 
 **Tự dừng khi người thật trả lời:** nếu nhân viên của Page trả lời một hội thoại / chuỗi bình luận, AI nhường hội thoại đó
@@ -46,7 +47,16 @@ mở; đóng cửa sổ là tắt phần mềm. Nên để máy không tự ng�
   `%LOCALAPPDATA%\LA Social Inbox` — cài bản mới hay gỡ cài đặt đều không mất dữ liệu.
 - Giao diện chỉ mở được trên chính máy đó (127.0.0.1).
 - Webhook (không bắt buộc) chỉ dùng được nếu bạn tự mở một địa chỉ HTTPS trỏ về cổng 8100 của máy.
-- Tự dựng bản cài từ mã nguồn (trên Linux): `bash windows/build.sh 1.0.0` → `dist/` (cần `makensis`, xem đầu file).
+- Tự dựng bản cài từ mã nguồn (trên Linux): `bash windows/build.sh` → `dist/` (cần `makensis`, xem đầu file).
+
+### Cập nhật
+
+Khi mở giao diện, phần mềm hỏi GitHub mỗi 6 giờ xem có bản phát hành mới không (không gửi dữ liệu của bạn). Có bản mới thì
+hiện thông báo: bấm **Xem và cập nhật → Tải và cài**. File cài chỉ được chạy khi khớp mã SHA-256 GitHub công bố. Bản 1.0.0
+chưa có chức năng này nên cần tải và cài bản mới bằng tay một lần.
+
+Phát hành bản mới: tăng số trong `lasi/version.py`, chạy `bash windows/build.sh`, tạo release có tag `v<phiên bản>` trên
+GitHub và đính kèm đúng file `LA-Social-Inbox-Setup-<phiên bản>.exe`.
 
 ## Cài trên máy chủ Linux
 

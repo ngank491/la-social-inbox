@@ -26,7 +26,7 @@ PY = sys.executable
 def _env() -> dict:
     from lasi import paths
     env = dict(os.environ, LASI_HOME=str(paths.ROOT), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
-               PYTHONDONTWRITEBYTECODE="1")
+               PYTHONDONTWRITEBYTECODE="1", LASI_LAUNCHER="1")
     # ffprobe.exe đi kèm bản cài: <thư mục cài>\bin
     for d in (Path(PY).parent / "bin", Path(PY).parent.parent / "bin"):
         if (d / "ffprobe.exe").exists() or (d / "ffprobe").exists():
@@ -100,7 +100,7 @@ class Job:
         except OSError:
             return 0.0
 
-    def tick(self) -> None:
+    def tick(self, start: bool = True) -> None:
         now = time.time()
         if self.proc:
             if self.proc.poll() is None:
@@ -109,6 +109,8 @@ class Job:
                     self.proc.kill()
                 return
             self.proc = None
+        if not start:
+            return
         m = self._mtime()
         if m != self.seen or now - self.last >= self.every:
             self.seen = m
@@ -118,6 +120,26 @@ class Job:
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
+
+
+def _start_installer(file: Path, parts: list) -> bool:
+    """Tắt hẳn các tiến trình con (chúng giữ file trong thư mục cài) rồi mở trình cài đặt."""
+    for x in parts:
+        x.stop()
+    for x in parts:
+        if x.proc:
+            try:
+                x.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                x.proc.kill()
+                x.proc.wait(timeout=10)
+    try:
+        subprocess.Popen([str(file)], cwd=str(file.parent))     # cwd ngoài thư mục cài để trình cài đặt thay được file
+    except OSError as e:
+        _say(f"Không mở được trình cài đặt ({e.strerror or e}). Phần mềm chạy tiếp bản hiện tại.")
+        return False
+    _say("Đã mở trình cài đặt. Làm theo các bước để cập nhật.")
+    return True
 
 
 def main() -> int:
@@ -141,10 +163,12 @@ def main() -> int:
         return 1
 
     env = _env()
-    from lasi import paths
+    from lasi import paths, update
+    from lasi.version import VERSION
     for d in (paths.DATA, paths.STATE, paths.AUTH, paths.VIDEOS):
         d.mkdir(parents=True, exist_ok=True)
-    _say(f"Dữ liệu: {paths.ROOT}")
+    update.cleanup()
+    _say(f"Phiên bản {VERSION} · Dữ liệu: {paths.ROOT}")
 
     ui = Daemon("Giao diện", [PY, "-m", "streamlit", "run", str(APP_DIR / "webui" / "app.py"),
                                f"--server.address={HOST}", f"--server.port={PORT}", "--server.headless=true",
@@ -154,8 +178,22 @@ def main() -> int:
     jobs = [Job("Trả lời Facebook", "lasi.fb_inbox", 120, paths.FBINBOX_TRIGGER, env, 15 * 60),
             Job("Đăng bài", "lasi.social_worker", 60, paths.SOCIAL_TRIGGER, env, 60 * 60)]
     opened = no_browser
+    installer = None
     try:
         while True:
+            if not installer:
+                installer = update.take_request()
+                if installer:
+                    _say("Chuẩn bị cập nhật: chờ việc đang làm xong…")
+            if installer:                         # không nhận việc mới; việc quá giờ vẫn bị dừng như thường
+                for j in jobs:
+                    j.tick(start=False)
+                if not any(j.proc for j in jobs):
+                    if _start_installer(installer, daemons + jobs):
+                        return 0
+                    installer = None
+                time.sleep(1)
+                continue
             for d in daemons:
                 d.tick()
             if not opened and _alive():
