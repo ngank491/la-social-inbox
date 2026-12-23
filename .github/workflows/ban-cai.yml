@@ -1,0 +1,133 @@
+# Kiểm thử, dựng bản cài Windows, cài thử trên Windows thật. Chạy khi có pull request, hoặc bấm tay để phát hành:
+# Actions → "Bản cài Windows" → Run workflow (nhánh main) → tạo bản phát hành NHÁP v<lasi/version.py>.
+name: Bản cài Windows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ban-cai-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  kiem-thu:
+    name: Kiểm thử (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, python: "3.11" }
+          - { os: windows-2025, python: "3.12" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}", cache: pip }
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - run: python -m unittest discover tests
+        env: { PYTHONUTF8: "1" }
+
+  dung:
+    name: Dựng file cài
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - id: v
+        run: echo "version=$(python -c 'from lasi.version import VERSION; print(VERSION)')" >> "$GITHUB_OUTPUT"
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - run: bash windows/build.sh "$VERSION"
+        env: { VERSION: "${{ steps.v.outputs.version }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ban-cai
+          path: dist/LA-Social-Inbox-Setup-${{ steps.v.outputs.version }}.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  cai-thu:
+    name: Cài đè lên 1.0.0 và chạy thử
+    needs: dung
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ban-cai, path: moi }
+      - name: Cài 1.0.0, rồi cài đè bản mới
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.dung.outputs.version }}
+        run: |
+          gh release download v1.0.0 --repo $env:GITHUB_REPOSITORY --pattern "*.exe" --dir cu
+          if ($LASTEXITCODE) { exit 1 }
+          $data = "$env:LOCALAPPDATA\LA Social Inbox"
+          foreach ($exe in "cu\LA-Social-Inbox-Setup-1.0.0.exe", "moi\LA-Social-Inbox-Setup-$env:VERSION.exe") {
+            $p = Start-Process -FilePath (Resolve-Path $exe) -ArgumentList "/S" -Wait -PassThru
+            if ($p.ExitCode) { throw "$exe lỗi $($p.ExitCode)" }
+            New-Item -ItemType Directory -Force $data | Out-Null
+            if ($exe -like "cu*") { Set-Content "$data\config.toml" 'ai_order = ["gemini"]' }
+          }
+          if (-not (Select-String -Path "$data\config.toml" -Pattern "gemini" -Quiet)) { throw "Mất cài đặt cũ" }
+          $v = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LASocialInbox").DisplayVersion
+          if ($v -ne $env:VERSION) { throw "Phiên bản sau khi cài là $v" }
+      - name: Thư viện và chức năng cập nhật có trong bản cài
+        shell: pwsh
+        env: { LASI_LAUNCHER: "1", PYTHONUTF8: "1" }
+        run: |
+          Set-Location "$env:LOCALAPPDATA\Programs\LA Social Inbox\app"
+          & ..\python\python.exe -c "import anthropic, google.genai, streamlit; from lasi import update, fb_inbox, paid_llm; assert update.can_install(); print('ok', update.VERSION)"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Mở phần mềm
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\LA Social Inbox"
+          $p = Start-Process "$dir\python\python.exe" -ArgumentList "-m lasi.win_app --no-browser" -WorkingDirectory "$dir\app" `
+            -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { if ((Invoke-WebRequest http://127.0.0.1:8504/_stcore/health -TimeoutSec 2).StatusCode -eq 200) { $ok = $true; break } } catch {}
+            Start-Sleep 1
+          }
+          Start-Sleep 5
+          Get-Content out.txt, err.txt -Encoding utf8
+          if (-not $ok -or $p.HasExited) { throw "Phần mềm không chạy được" }
+          taskkill /T /F /PID $p.Id | Out-Null
+          exit 0
+
+  phat-hanh:
+    name: Tạo bản phát hành nháp
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [kiem-thu, dung, cai-thu]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ban-cai, path: dist }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.dung.outputs.version }}
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            false) echo "::error::$TAG đã công bố. Tăng số trong lasi/version.py trước."; exit 1 ;;
+            true) gh release edit "$TAG" --target "$GITHUB_SHA" && gh release upload "$TAG" dist/*.exe --clobber ;;
+            none) gh release create "$TAG" dist/*.exe --draft --target "$GITHUB_SHA" --generate-notes \
+                    --title "LA Social Inbox ${TAG#v}" ;;
+          esac
+          sha256sum dist/*.exe | tee -a "$GITHUB_STEP_SUMMARY"
