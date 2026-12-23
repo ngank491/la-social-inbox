@@ -2,13 +2,14 @@
 
 Phần mềm kết nối **Fanpage Facebook** để **AI tự trả lời bình luận và tin nhắn Messenger**, kèm trang **đăng video** lên
 Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy trên **máy tính Windows** (có bản cài đặt) hoặc
-**máy chủ Linux** của bạn.
+**máy chủ Linux** của bạn. Có thêm trang **Zalo** để AI soạn trả lời cho Zalo cá nhân.
 
 ## Tính năng
 
 | Trang | Làm gì |
 |---|---|
 | Trả lời Facebook | Bật tự trả lời từng Fanpage; thông tin doanh nghiệp + kiến thức cho AI; nhật ký; danh sách việc "Cần nhân viên"; thử câu trả lời của AI (không gửi); webhook |
+| Zalo | AI soạn trả lời tin nhắn Zalo cá nhân: duyệt nháp hoặc tự gửi từng người, hướng dẫn chung + riêng, thử câu trả lời |
 | Đăng video | Tải video từ máy lên, đặt lịch hoặc rải đều, AI viết tiêu đề + mô tả từ ghi chú, lịch đăng, đăng lại |
 | Kết nối tài khoản | Dùng ứng dụng nhà phát triển của chính bạn cho Facebook, YouTube, TikTok (đăng nhập kiểu "dán link") |
 | Cập nhật | Báo khi có bản phát hành mới trên GitHub; bản Windows tải và mở trình cài đặt ngay trong phần mềm |
@@ -21,17 +22,23 @@ thống của Meta, lời chào quảng cáo và trả lời tự động của 
 **Gửi lỗi thì tự thử lại:** mất mạng hoặc Facebook báo lỗi → gửi lại sau 2, 10, 30 và 60 phút, dùng đúng câu đã viết và
 kiểm tra trước để không gửi trùng. Vẫn không được thì đánh dấu "Cần nhân viên".
 
-Chỉ dùng **API chính thức** (Graph API, YouTube Data API v3, TikTok Content Posting API).
+Facebook, YouTube, TikTok chỉ dùng **API chính thức** (Graph API, YouTube Data API v3, TikTok Content Posting API).
+
+**Zalo cá nhân thì không:** Zalo không có API chính thức cho tài khoản cá nhân, nên phần này dùng thư viện không chính thức
+[zca-js](https://github.com/RFS-ADRENO/zca-js). **Zalo có thể khóa tài khoản**; nên thử bằng tài khoản phụ và không nhắn hàng
+loạt. Phần này không kết nối gì cho tới khi bạn quét mã QR. Người mới luôn ở chế độ Tắt (không lưu nội dung, không gửi cho AI).
 
 ## Thành phần
 
 - `lasi/` — lõi: `fb_inbox.py` (đọc + trả lời), `fb_webhook.py` (webhook Messenger), `social.py` + `social_worker.py`
   (kết nối, đăng video), `llm.py` / `paid_llm.py` / `codex_oauth.py` (AI), `settings.py`, `db.py`.
+- `zalo/` — bộ kết nối Zalo cá nhân (Node.js, 127.0.0.1:8796); `lasi/zalo.py` (gọi từ giao diện), `lasi/zalo_ai.py` (AI soạn).
 - `webui/` — giao diện Streamlit (`webui/app.py`).
 - `deploy/` — mẫu unit systemd và site Caddy (Linux).
 - `lasi/win_app.py` + `windows/` — trình khởi chạy và script dựng bản cài đặt Windows.
 - `data/` (tạo khi chạy, không vào git): `state/social.json` (ứng dụng + token), `state/fb_inbox.json` (cấu hình page,
-  nhật ký), `auth/` (phiên ChatGPT), `videos/` (video tải lên), `inbox.db` (lịch đăng, chi phí AI).
+  nhật ký), `auth/` (phiên ChatGPT), `videos/` (video tải lên), `inbox.db` (lịch đăng, chi phí AI),
+  `zalo/` (phiên đăng nhập Zalo + nội dung chat của người đã bật, không mã hóa).
 - `config.toml` (không vào git): key API, thứ tự AI, URL webhook — sửa ở trang Cài đặt AI.
 
 ## Cài trên Windows
@@ -65,7 +72,7 @@ windows/build.sh`, tạo release có tag `v<phiên bản>`, đính kèm đúng f
 
 ## Cài trên máy chủ Linux
 
-Cần Python 3.11+.
+Cần Python 3.11+. Phần Zalo (không bắt buộc) cần thêm Node.js 22.13+.
 
 ```bash
 sudo useradd -r -m -d /opt/la-social-inbox lasi
@@ -80,11 +87,19 @@ sudo systemctl enable --now la-social-inbox la-social-fbhook la-social-fbinbox.t
 
 Thư mục gốc mặc định `/opt/la-social-inbox`, đổi bằng biến môi trường `LASI_HOME` (sửa luôn đường dẫn trong unit systemd).
 
+Bật phần Zalo:
+
+```bash
+sudo -u lasi sh -c "cd /opt/la-social-inbox/zalo && npm ci --omit=dev --ignore-scripts"
+sudo systemctl enable --now la-social-zalo
+```
+
 | Unit | Việc |
 |---|---|
 | `la-social-inbox.service` | Giao diện web, 127.0.0.1:8504 |
 | `la-social-fbinbox.service` + `.timer` (2 phút) + `.path` | Đọc + trả lời bình luận / tin nhắn |
 | `la-social-fbhook.service` | Webhook Messenger 127.0.0.1:8100 (`/fb/webhook`) |
+| `la-social-zalo.service` | Bộ kết nối Zalo cá nhân 127.0.0.1:8796 |
 | `la-social-poster.service` + `.timer` (mỗi phút) + `.path` | Đăng bài đến giờ |
 
 Giao diện không tự có đăng nhập: đặt sau reverse proxy có xác thực. `deploy/caddy/example.caddy` là ví dụ Caddy chỉ cho
@@ -111,7 +126,7 @@ cd /opt/la-social-inbox
 sudo -u lasi env LASI_HOME=/opt/la-social-inbox venv/bin/python -m lasi.fb_inbox --dry
 ```
 
-Chạy kiểm thử (không gọi Facebook hay AI thật): `venv/bin/python -m unittest discover tests`
+Chạy kiểm thử (không gọi Facebook hay AI thật): `venv/bin/python -m unittest discover tests` và `cd zalo && npm test`
 
 ## Giấy phép
 

@@ -32,6 +32,11 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -r requirements.txt
       - run: python -m unittest discover tests
         env: { PYTHONUTF8: "1" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "24" }
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: zalo
+        shell: bash
 
   dung:
     name: Dựng file cài
@@ -44,6 +49,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "24" }
       - id: v
         run: echo "version=$(python -c 'from lasi.version import VERSION; print(VERSION)')" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update -q && sudo apt-get install -yq nsis
@@ -102,8 +109,10 @@ jobs:
             Start-Sleep 1
           }
           Start-Sleep 5
+          try { $z = (Invoke-RestMethod http://127.0.0.1:8796/api/state -Headers @{ "x-lasi-zalo" = "1" } -TimeoutSec 5).zalo.state } catch { $z = "$_" }
           Get-Content out.txt, err.txt -Encoding utf8
           if (-not $ok -or $p.HasExited) { throw "Phần mềm không chạy được" }
+          if ($z -ne "disconnected") { throw "Bộ kết nối Zalo không chạy: $z" }
           taskkill /T /F /PID $p.Id | Out-Null
           exit 0
 

@@ -40,6 +40,7 @@ with st.container(border=True):
         st.markdown("Cập nhật trên máy chủ Linux (dữ liệu và cài đặt được giữ nguyên):")
         st.code("cd /opt/la-social-inbox\nsudo -u lasi git pull --ff-only\n"
                 "sudo -u lasi venv/bin/pip install -r requirements.txt\n"
+                "# nếu dùng Zalo: sudo -u lasi sh -c 'cd zalo && npm ci --omit=dev --ignore-scripts' && sudo systemctl restart la-social-zalo\n"
                 "sudo systemctl restart la-social-inbox la-social-fbhook", language="bash")
     elif not rel["asset"]:
         st.warning("Bản này chưa có file cài Windows hợp lệ. Hãy xem trên GitHub.", icon=":material/warning:")

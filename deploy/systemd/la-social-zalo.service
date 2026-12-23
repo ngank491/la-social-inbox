@@ -1,0 +1,25 @@
+[Unit]
+Description=LA Social Inbox — bộ kết nối Zalo cá nhân (127.0.0.1:8796)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lasi
+Group=lasi
+WorkingDirectory=/opt/la-social-inbox
+Environment=HOME=/opt/la-social-inbox
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=LASI_HOME=/opt/la-social-inbox
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=LASI_PYTHON=/opt/la-social-inbox/venv/bin/python
+UMask=0077
+ExecStart=/usr/bin/env node /opt/la-social-inbox/zalo/src/index.js
+Restart=always
+RestartSec=5
+Nice=5
+MemoryMax=600M
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target
