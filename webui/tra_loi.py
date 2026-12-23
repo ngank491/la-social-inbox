@@ -26,6 +26,8 @@ def _row(r: dict, acc_id: str, key: str) -> None:
         c1.markdown(f"↪ {r['reply']}")
     elif r["status"] == "lỗi":
         c1.caption(f"↪ (chưa gửi được) {r['reply']} — {r.get('error', '')}")
+        if r.get("next_try"):
+            c1.caption(f"Đã thử {r['tries']} lần, tự gửi lại sau {_when(r['next_try'])}.")
     elif r.get("reason"):
         c1.caption(f"Lý do bỏ qua: {r['reason']}")
     if r.get("handover"):

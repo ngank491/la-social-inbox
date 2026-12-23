@@ -6,5 +6,6 @@ filelock==4.2.9
 toml==0.10.2
 requests==2.33.1
 google-genai==2.11.0
+anthropic==2.25.0
 pillow==11.3.0
 tzdata>=2025.2; sys_platform == "win32"
