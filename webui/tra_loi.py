@@ -1,11 +1,12 @@
-# LA Social Inbox — trang "Trả lời Facebook": bật AI tự trả lời bình luận + tin nhắn Messenger cho từng Fanpage đã kết
+# LA Social Inbox — trang "Trả lời tự động": chọn kênh Facebook hoặc Zalo (webui/zalo.py). Phần Facebook: bật AI tự trả lời bình luận + tin nhắn Messenger cho từng Fanpage đã kết
 # nối (lasi.fb_inbox, dịch vụ la-social-fbinbox mỗi 2 phút + khi webhook báo).
 import datetime
 from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-from lasi import fb_inbox, fb_webhook, settings, social
+from lasi import fb_inbox, fb_webhook, settings, social, zalo
+from webui import zalo as zalo_ui
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 BADGE = {"đã trả lời": ":green-badge[Đã trả lời]", "bỏ qua": ":gray-badge[Bỏ qua]", "lỗi": ":red-badge[Lỗi]",
@@ -37,7 +38,24 @@ def _row(r: dict, acc_id: str, key: str) -> None:
             st.rerun()
 
 
-st.title("Trả lời Facebook")
+CHANNELS = {"facebook": ":material/thumb_up: Facebook", "zalo": ":material/chat: Zalo"}
+
+st.title("Trả lời tự động")
+if "kenh" not in st.session_state:
+    st.session_state["kenh"] = "zalo" if st.query_params.get("kenh") == "zalo" else "facebook"
+channel = st.segmented_control("Kênh", list(CHANNELS), format_func=CHANNELS.get, key="kenh", required=True,
+                               label_visibility="collapsed")
+st.query_params["kenh"] = channel
+if channel == "zalo":
+    zalo_ui.render()
+    st.stop()
+
+try:
+    waiting = len(zalo.state()["drafts"])
+except zalo.ZaloError:
+    waiting = 0
+if waiting:
+    st.info(f"Zalo có **{waiting}** tin chờ bạn duyệt: chọn **Zalo** ở trên để xem.", icon=":material/chat:")
 st.caption("AI đọc bình luận trên bài / Reels và tin nhắn Messenger của Fanpage **mỗi 2 phút** (và ngay khi có tin, nếu "
            "đã cài webhook), trả lời theo thông tin doanh nghiệp + phần kiến thức bạn nhập. Chỉ trả lời việc **mới sau lúc "
            "bật**. Khiếu nại / đòi gặp nhân viên / câu hỏi ngoài kiến thức: AI vẫn trả lời lịch sự và đánh dấu "

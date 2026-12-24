@@ -14,8 +14,8 @@ st.set_page_config(page_title="LA Social Inbox", page_icon="💬", layout="wide"
 here = Path(__file__).resolve().parent
 _update_page = st.Page(str(here / "cap_nhat.py"), title="Cập nhật", icon=":material/system_update_alt:")
 nav = st.navigation([
-    st.Page(str(here / "tra_loi.py"), title="Trả lời Facebook", icon=":material/forum:", default=True),
-    st.Page(str(here / "zalo.py"), title="Zalo", icon=":material/chat:"),
+    st.Page(str(here / "tra_loi.py"), title="Trả lời tự động", icon=":material/forum:", default=True),
+    st.Page(str(here / "thong_bao.py"), title="Thông báo", icon=":material/notifications:"),
     st.Page(str(here / "dang_video.py"), title="Đăng video", icon=":material/schedule_send:"),
     st.Page(str(here / "ket_noi.py"), title="Kết nối tài khoản", icon=":material/link:"),
     st.Page(str(here / "cai_dat.py"), title="Cài đặt AI", icon=":material/smart_toy:"),

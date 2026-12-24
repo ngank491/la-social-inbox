@@ -1,0 +1,18 @@
+[Unit]
+Description=LA Social Inbox — thông báo Telegram / Zalo khi khách cần người thật, tổng hợp hằng ngày
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lasi
+Group=lasi
+WorkingDirectory=/opt/la-social-inbox
+Environment=HOME=/opt/la-social-inbox
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=LASI_HOME=/opt/la-social-inbox
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/la-social-inbox/venv/bin/python -m lasi.notify
+Nice=5
+MemoryMax=400M
+MemorySwapMax=0
+TimeoutStartSec=15min

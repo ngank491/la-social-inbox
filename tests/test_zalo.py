@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 _HOME = tempfile.TemporaryDirectory()
-os.environ.setdefault("LASI_HOME", _HOME.name)
+os.environ["LASI_HOME"] = _HOME.name      # luôn ép thư mục tạm: kiểm thử xóa / ghi đè data/state
 
 from lasi import ai, zalo, zalo_ai  # noqa: E402
 
@@ -46,6 +46,30 @@ class ZaloAi(unittest.TestCase):
                 mock.patch.object(zalo_ai.sys, "stdout", mock.Mock(buffer=out)):
             zalo_ai.main()
         self.assertEqual(json.loads(out.getvalue()), {"error": "hết lượt"})
+
+
+class GeminiQuaTai(unittest.TestCase):
+    def test_503_thi_sang_model_du_phong(self):
+        from google import genai
+        from lasi import costs, gemini_usage, llm, settings
+        goi = []
+
+        class Loi(Exception):
+            code = 503
+
+        def tra_loi(model, **_kw):
+            goi.append(model)
+            if model == "chinh":
+                raise Loi("503 UNAVAILABLE")
+            return mock.Mock(text="{}", usage_metadata=None)
+
+        client = mock.MagicMock()
+        client.__enter__.return_value.models.generate_content.side_effect = tra_loi
+        cfg = {"gemini_api_key": "a,b,c,d", "gemini_model_name": "chinh", "gemini_fallback_model_name": "phu"}
+        with mock.patch.object(genai, "Client", return_value=client), mock.patch.object(settings, "load", return_value=cfg), \
+                mock.patch.object(gemini_usage, "record"), mock.patch.object(costs, "record"):
+            self.assertEqual(llm._ask_gemini_free("x"), "{}")
+        self.assertEqual(goi, ["chinh", "chinh", "phu"])
 
 
 class Client(unittest.TestCase):

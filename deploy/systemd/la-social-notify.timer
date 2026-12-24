@@ -1,0 +1,10 @@
+[Unit]
+Description=LA Social Inbox — kiểm tra việc cần báo mỗi phút
+
+[Timer]
+OnCalendar=*:*:15
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

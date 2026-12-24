@@ -23,6 +23,10 @@ export function createServer({ bot, connection, guide, demo = false }) {
 			void bot.compose(contact.id, { allowAuto: false }); // bạn đang xem nên luôn chờ duyệt
 		},
 		mode: ({ contactId, mode }) => bot.setMode(String(contactId), mode),
+		newmode: ({ mode }) => bot.setNewMode(mode),
+		notifyto: ({ contactId }) => bot.setNotifyTo(String(contactId ?? '')),
+		notice: ({ contactId, text }) => bot.sendNotice(String(contactId), String(text ?? '')),
+		report: ({ since }) => bot.report(Number(since) || 0),
 		forget: ({ contactId }) => bot.forget(String(contactId)),
 		note: ({ contactId, note }) => bot.setNote(String(contactId), String(note ?? '')),
 		try: ({ text, contactId }) => bot.tryReply(String(text ?? ''), contactId ? String(contactId) : undefined),

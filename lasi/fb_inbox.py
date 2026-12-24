@@ -1,5 +1,5 @@
 """Tự trả lời bình luận + tin nhắn Messenger của Fanpage bằng AI (dịch vụ la-social-fbinbox: timer 2 phút + khi webhook
-báo có tin mới). Thông tin doanh nghiệp nhập riêng cho từng page; việc cần nhân viên được đánh dấu trên trang Trả lời Facebook.
+báo có tin mới). Thông tin doanh nghiệp nhập riêng cho từng page; việc cần nhân viên được đánh dấu trên trang Trả lời tự động.
 
 - Đọc bằng Graph API (token Page đã kết nối): bình luận trên bài / Reels gần đây (`/{page}/feed`, `/{page}/video_reels`,
   filter=stream) và hội thoại Messenger (`/{page}/conversations`).
@@ -18,7 +18,7 @@ báo có tin mới). Thông tin doanh nghiệp nhập riêng cho từng page; vi
   pages_messaging (tin nhắn; chỉ trả lời trong 24 giờ kể từ tin của khách — messaging_type RESPONSE).
 - Gửi lỗi (mạng, Facebook báo lỗi): giữ câu trả lời và thử lại theo RETRY_DELAYS; hết lượt hoặc sắp quá 24 giờ → đánh dấu
   "Cần nhân viên". Trước khi gửi lại có đối chiếu xem câu đó thật ra đã tới khách chưa (vd. mất mạng lúc chờ trả lời).
-Lưu trữ: data/state/fb_inbox.json (cấu hình từng page, mã đã xử lý, nhật ký 300 dòng gần nhất).
+Lưu trữ: data/state/fb_inbox.json (cấu hình từng page, mã đã xử lý, nhật ký LOG_KEEP dòng gần nhất).
 """
 import contextlib
 import datetime
@@ -39,7 +39,7 @@ STATE = paths.STATE / "fb_inbox.json"
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 PER_RUN = 12                     # tối đa số câu trả lời mỗi lượt (tránh dồn quá nhanh)
 DONE_KEEP = 3000
-LOG_KEEP = 300
+LOG_KEEP = 1000                  # đủ cho bản tổng hợp ngày (lasi.notify)
 MSG_WINDOW = 24 * 3600 - 600     # Messenger chỉ cho trả lời trong 24 giờ
 MSG_READ = 25                    # số tin gần nhất đọc mỗi hội thoại (để nhận ra người thật đã trả lời)
 SENT_KEEP = 3000                 # mã + chữ các câu AI đã gửi (để nhận ra tin nào của Page là người thật gõ)
@@ -64,6 +64,7 @@ def _locked():
         data.setdefault("paused", {})     # acc_id → {khóa: {kind, name, text, human_at, until}} (ảnh chụp lượt gần nhất)
         data.setdefault("resume", {})     # acc_id → {khóa: lúc bấm "Bật lại"}
         data.setdefault("retry", {})      # acc_id → {khóa: {n, next, entry}} câu gửi lỗi đang chờ thử lại
+        data.setdefault("ai_fail", {})    # "acc|khóa" → việc AI chưa viết được câu trả lời (lasi.notify báo nếu kéo dài)
         yield data
         tmp = str(STATE) + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -266,6 +267,7 @@ def new_comments(tok: str, page: str, since: int, done: set, bot: tuple[set, set
             thread = [x for x in cs if c.get("parent") and x.get("parent") and x["parent"]["id"] == c["parent"]["id"]]
             out.append({"key": k, "id": c["id"], "reply_to": (c.get("parent") or {}).get("id") or c["id"],
                         "name": (c.get("from") or {}).get("name") or "", "text": text, "post": th["text"],
+                        "who": (c.get("from") or {}).get("id") or "",
                         "thread": sorted(thread, key=lambda x: x["created_time"])[-6:], "page": page})
     return out
 
@@ -449,6 +451,7 @@ def _record(acc_id: str, key: str, entry: dict, expires: int | None = None) -> N
     now = int(time.time())
     entry = dict(entry, acc=acc_id, key=key, at=now)
     with _locked() as d:
+        d["ai_fail"].pop(f"{acc_id}|{key}", None)
         waiting = d["retry"].setdefault(acc_id, {})
         tries = (waiting.pop(key, None) or {}).get("n", 0) + 1
         if entry.get("status") == "lỗi":
@@ -468,6 +471,28 @@ def _record(acc_id: str, key: str, entry: dict, expires: int | None = None) -> N
         done.append(key)
         d["done"][acc_id] = done[-DONE_KEEP:]
         _log(d, entry)
+
+
+def _said(item: dict) -> str:
+    """Các tin khách gửi liền nhau chưa được trả lời (khách hay tách số điện thoại thành tin riêng)."""
+    got = []
+    for h in reversed(item.get("history") or []):
+        if h["who"] == "page":
+            if PAGE_SYSTEM.search(h["text"]):
+                continue
+            break
+        if h["text"]:
+            got.append(h["text"])
+    return "\n".join(reversed(got))[:1500] or item["text"][:1500]
+
+
+def _ai_failed(acc_id: str, item: dict, error: str) -> None:
+    now = int(time.time())
+    with _locked() as d:
+        x = d["ai_fail"].setdefault(f"{acc_id}|{item['key']}", {"at": now})
+        x.update(acc=acc_id, last=now, name=item["name"], who=item.get("psid") or item.get("who") or "", text=_said(item)[:500],
+                 error=error[:200])
+        d["ai_fail"] = {k: v for k, v in d["ai_fail"].items() if v["last"] > now - 86400}
 
 
 def _drop_stale(d: dict, acc_id: str, now: int) -> None:
@@ -499,9 +524,15 @@ def _send_msg(tok: str, page: str, psid: str, text: str) -> dict:
 def _handle(acc: dict, cfg: dict, kind: str, item: dict, dry: bool) -> dict:
     tok = social._token(acc)
     # thử lại: dùng đúng câu đã viết, không gọi AI lần nữa
-    res = item.get("written") or draft(kind, item, cfg, acc["name"])
+    try:
+        res = item.get("written") or draft(kind, item, cfg, acc["name"])
+    except Exception as e:
+        if not dry:
+            _ai_failed(acc["id"], item, str(e))
+        raise
     entry = {"kind": kind, "name": item["name"], "text": item["text"][:500], "reply": res["reply"],
-             "skip": res["skip"], "handover": res["handover"], "reason": res["reason"], "ai": res["ai"]}
+             "skip": res["skip"], "handover": res["handover"], "reason": res["reason"], "ai": res["ai"],
+             "who": item.get("psid") or item.get("who") or "", "said": _said(item)}
     if dry:
         return dict(entry, status="thử")
     if not res["skip"]:

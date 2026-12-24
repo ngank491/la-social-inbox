@@ -29,6 +29,7 @@ st.subheader("Tính năng", anchor=False)
 st.markdown("""
 - 💬 **Trả lời Facebook**: AI trả lời bình luận và tin nhắn Messenger theo thông tin doanh nghiệp, tự nhường khi nhân viên trả lời.
 - 📱 **Zalo**: AI soạn trả lời cho Zalo cá nhân, bạn duyệt rồi gửi hoặc cho tự gửi theo từng người.
+- 🔔 **Thông báo**: báo qua Telegram, Zalo khi khách để lại số điện thoại hoặc cần người tư vấn; tổng hợp khách mỗi ngày.
 - 🎬 **Đăng video**: đặt lịch lên Facebook, YouTube, TikTok; AI viết tiêu đề và mô tả.
 - 🤖 **Chọn AI**: tài khoản ChatGPT, key Gemini hoặc key AI trả phí (OpenAI, Claude, DeepSeek…), có theo dõi chi phí.
 - 🔄 **Cập nhật**: báo khi có bản mới; trên Windows tải và cài ngay trong phần mềm.
@@ -37,7 +38,7 @@ st.markdown("""
 st.subheader("Bắt đầu nhanh", anchor=False)
 st.markdown("""
 1. **Cài đặt AI**: đăng nhập ChatGPT hoặc thêm key, rồi bấm **Thử AI**.
-2. **Kết nối tài khoản**: kết nối Fanpage; với Zalo thì quét mã QR ở trang **Zalo**.
+2. **Kết nối tài khoản**: kết nối Fanpage; với Zalo thì quét mã QR ở trang **Trả lời tự động**, mục Zalo.
 3. Viết thông tin và hướng dẫn cho AI, dùng ô thử câu trả lời để kiểm tra.
 4. Bật trả lời cho từng Fanpage, từng người. Giữ phần mềm chạy để AI trả lời và đăng bài đúng giờ.
 """)

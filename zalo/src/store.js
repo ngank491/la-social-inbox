@@ -37,20 +37,21 @@ export class Store {
 			.run('Chương trình dừng giữa lúc gửi. Hãy kiểm tra trên Zalo trước khi gửi lại.');
 	}
 
-	touchContact(id, name, at) {
+	/** mode chỉ áp dụng khi đây là người chưa có trong danh sách. */
+	touchContact(id, name, at, mode = 'off') {
 		this.db
 			.prepare(
-				`INSERT INTO contacts(id, name, last_at) VALUES(?, ?, ?)
+				`INSERT INTO contacts(id, name, last_at, mode) VALUES(?, ?, ?, ?)
 				 ON CONFLICT(id) DO UPDATE SET last_at = max(last_at, excluded.last_at),
 				 name = CASE WHEN ? THEN excluded.name ELSE name END`,
 			)
-			.run(id, name || `Người dùng ${id}`, at, name ? 1 : 0);
+			.run(id, name || `Người dùng ${id}`, at, mode, name ? 1 : 0);
 	}
 	contact(id) {
 		return this.db.prepare('SELECT * FROM contacts WHERE id=?').get(id);
 	}
-	contacts() {
-		return this.db.prepare('SELECT * FROM contacts ORDER BY last_at DESC LIMIT 200').all();
+	contacts(limit = 200) {
+		return this.db.prepare('SELECT * FROM contacts ORDER BY last_at DESC LIMIT ?').all(limit);
 	}
 	setMode(id, mode) {
 		if (!MODES.includes(mode)) throw new Error('Chế độ không hợp lệ');
@@ -98,6 +99,22 @@ export class Store {
 			.prepare(`SELECT * FROM drafts WHERE status IN ('pending','sending','failed') ORDER BY at DESC`)
 			.all();
 	}
+	messagesSince(at) {
+		return this.db.prepare('SELECT id, contact_id contactId, role, text, at FROM messages WHERE at>=? ORDER BY id').all(at);
+	}
+	draftsSince(at) {
+		return this.db
+			.prepare('SELECT id, contact_id contactId, text, needs_human needsHuman, reason, status, error, at FROM drafts WHERE at>=? ORDER BY id')
+			.all(at);
+	}
+	recentSent(limit = 30) {
+		return this.db
+			.prepare(
+				`SELECT d.id, d.text, d.auto, d.at, c.name FROM drafts d JOIN contacts c ON c.id=d.contact_id
+				 WHERE d.status='sent' ORDER BY d.at DESC, d.id DESC LIMIT ?`,
+			)
+			.all(limit);
+	}
 	hasOpenDraft(contactId) {
 		return !!this.db
 			.prepare(`SELECT 1 FROM drafts WHERE contact_id=? AND status IN ('pending','sending','failed')`)
@@ -133,13 +150,6 @@ export class Store {
 				.changes > 0
 		);
 	}
-	/** Tính cả tin đang gửi và gửi lỗi, vì tin lỗi vẫn có thể đã đi. */
-	autoCount(since, contactId = null) {
-		return this.db
-			.prepare(`SELECT count(*) n FROM drafts WHERE auto=1 AND at>=? AND (? IS NULL OR contact_id=?)`)
-			.get(since, contactId, contactId).n;
-	}
-
 	addAiCall(at) {
 		this.db.prepare('INSERT INTO ai_calls(at) VALUES(?)').run(at);
 	}

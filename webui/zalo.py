@@ -1,11 +1,14 @@
-# LA Social Inbox — trang "Zalo": AI soạn trả lời cho Zalo cá nhân, bạn duyệt rồi gửi (hoặc cho tự gửi từng người).
+# LA Social Inbox — phần Zalo của trang "Trả lời tự động": AI soạn trả lời cho Zalo cá nhân, bạn duyệt rồi gửi (hoặc cho tự gửi từng người).
 import base64
+import datetime
 import re
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 from lasi import zalo
 
+VN = ZoneInfo("Asia/Ho_Chi_Minh")
 STATE = {"connected": ":green-badge[Đã kết nối]", "connecting": ":orange-badge[Đang kết nối]",
          "disconnected": ":red-badge[Chưa kết nối]", "qr": ":orange-badge[Chờ quét mã]",
          "scanned": ":orange-badge[Chờ xác nhận trên điện thoại]"}
@@ -29,6 +32,10 @@ def _do(ok: str, action: str, **body) -> bool:
 
 def _set_mode(contact_id: str, key: str) -> None:
     _do("", "mode", contactId=contact_id, mode=st.session_state[key])
+
+
+def _set_new_mode(key: str) -> None:
+    _do("", "newmode", mode=st.session_state[key])
 
 
 def _connection(s: dict) -> None:
@@ -137,53 +144,67 @@ def live() -> None:
             st.caption("Chưa có tin nào chờ duyệt. Khi người đã bật nhắn tới, bản nháp sẽ hiện ở đây.")
         for d in s["drafts"]:
             _draft(d)
+        with st.expander(f"Đã gửi gần đây ({len(s['sent'])})"):
+            if not s["sent"]:
+                st.caption("Chưa gửi tin nào.")
+            for m in s["sent"]:
+                badge = ":green-badge[AI tự gửi]" if m["auto"] else ":blue-badge[Bạn duyệt]"
+                at = datetime.datetime.fromtimestamp(m["at"] / 1000, VN).strftime("%H:%M %d/%m")
+                st.markdown(f"{badge} **{_esc(m['name'])}** · {at}  \n{_esc(m['text'])}")
     with right:
         st.subheader("Người nhắn tin")
-        st.caption("Người mới luôn ở chế độ Tắt: phần mềm không lưu nội dung và không gửi cho AI. Bỏ qua tin nhóm.")
+        key = f"z_new_{s['newMode']}"
+        st.selectbox("Người mới nhắn tới lần đầu", list(zalo.MODES), index=list(zalo.MODES).index(s["newMode"]),
+                     format_func=zalo.MODES.get, key=key, on_change=_set_new_mode, args=(key,),
+                     help="Chỉ áp dụng cho người chưa có trong danh sách dưới đây. Người bạn chủ động nhắn trước cũng theo chế độ này; AI chờ 30 phút sau tin của bạn.")
+        if s["newMode"] == "auto":
+            st.warning("AI sẽ tự trả lời **mọi người chưa có trong danh sách**, kể cả bạn bè, người thân. Chỉ nên dùng với "
+                       "tài khoản Zalo bán hàng.", icon=":material/warning:")
+        st.caption("Người ở chế độ Tắt: phần mềm không lưu nội dung và không gửi cho AI. Bỏ qua tin nhóm.")
         for c in s["contacts"]:
             _contact(c)
         st.caption(f"Đã gọi AI {s['aiCalls']}/{s['aiCallsMax']} lần trong 24 giờ.")
 
 
-st.title("Zalo")
-st.caption("AI soạn trả lời tin nhắn **Zalo cá nhân**, dùng AI ở trang **Cài đặt AI**. **Duyệt nháp**: bạn xem, sửa rồi bấm "
-           "gửi. **Tự động gửi**: AI tự trả lời, trừ khi cần bạn quyết định (tiền bạc, hẹn gặp, thiếu thông tin…). Nội dung "
-           "chat của người đã bật được gửi tới hãng AI bạn chọn.")
-try:
-    first = zalo.state()
-except zalo.NotRunning:
-    st.warning("Bộ kết nối Zalo chưa chạy. Nếu vừa mở phần mềm, chờ vài giây rồi tải lại trang.", icon=":material/hourglass:")
-    st.caption("Chạy từ mã nguồn / máy chủ Linux: cần Node.js 22.13 trở lên, chạy `npm ci --omit=dev` trong thư mục `zalo` rồi "
-               "bật dịch vụ `la-social-zalo` (xem README).")
-    st.stop()
-except zalo.ZaloError as e:
-    st.error(_esc(e))
-    st.stop()
+def render() -> None:
+    st.caption("AI soạn trả lời tin nhắn **Zalo cá nhân**, dùng AI ở trang **Cài đặt AI**. **Duyệt nháp**: bạn xem, sửa rồi bấm "
+               "gửi. **Tự động gửi**: AI tự trả lời, trừ khi cần bạn quyết định (tiền bạc, hẹn gặp, thiếu thông tin…). Nội dung "
+               "chat của người đã bật được gửi tới hãng AI bạn chọn.")
+    try:
+        first = zalo.state()
+    except zalo.NotRunning:
+        st.warning("Bộ kết nối Zalo chưa chạy. Nếu vừa mở phần mềm, chờ vài giây rồi tải lại trang.", icon=":material/hourglass:")
+        st.caption("Chạy từ mã nguồn / máy chủ Linux: cần Node.js 22.13 trở lên, chạy `npm ci --omit=dev` trong thư mục `zalo` rồi "
+                   "bật dịch vụ `la-social-zalo` (xem README).")
+        return
+    except zalo.ZaloError as e:
+        st.error(_esc(e))
+        return
 
-live()
+    live()
 
-st.subheader("Hướng dẫn trả lời chung")
-with st.form("z_guide"):
-    st.caption("Áp dụng cho mọi người. AI có thể nhắc lại nội dung này, nên chỉ ghi điều được phép nói ra.")
-    guide = st.text_area("Hướng dẫn", first["guide"], height=260, max_chars=20000, label_visibility="collapsed")
-    if st.form_submit_button("Lưu hướng dẫn", type="primary"):
-        _do("Đã lưu hướng dẫn chung.", "guide", text=guide)
+    st.subheader("Hướng dẫn trả lời chung")
+    with st.form("z_guide"):
+        st.caption("Áp dụng cho mọi người. AI có thể nhắc lại nội dung này, nên chỉ ghi điều được phép nói ra.")
+        guide = st.text_area("Hướng dẫn", first["guide"], height=260, max_chars=20000, label_visibility="collapsed")
+        if st.form_submit_button("Lưu hướng dẫn", type="primary"):
+            _do("Đã lưu hướng dẫn chung.", "guide", text=guide)
 
-with st.form("z_try"):
-    st.markdown("**Thử câu trả lời** (không gửi cho ai, tính là một lần gọi AI)")
-    names = {"": "Người bất kỳ", **{c["id"]: c["name"] for c in first["contacts"]}}
-    who = st.selectbox("Giả sử người nhắn là", list(names), format_func=names.get)
-    q = st.text_input("Tin nhắn", placeholder="Ví dụ: Mai mấy giờ bạn làm việc?", max_chars=2000)
-    if st.form_submit_button("Thử") and q.strip():
-        with st.spinner("AI đang soạn…"):
-            try:
-                r = zalo.do("try", text=q, contactId=who)
-                st.markdown(f"> {_esc(r['text']) or '(trống)'}")
-                st.caption(("Sẽ chờ bạn quyết định: " if r["needsHuman"] else "AI: ") + _esc(r["reason"]))
-            except zalo.ZaloError as e:
-                st.error(_esc(e))
+    with st.form("z_try"):
+        st.markdown("**Thử câu trả lời** (không gửi cho ai, tính là một lần gọi AI)")
+        names = {"": "Người bất kỳ", **{c["id"]: c["name"] for c in first["contacts"]}}
+        who = st.selectbox("Giả sử người nhắn là", list(names), format_func=names.get)
+        q = st.text_input("Tin nhắn", placeholder="Ví dụ: Mai mấy giờ bạn làm việc?", max_chars=2000)
+        if st.form_submit_button("Thử") and q.strip():
+            with st.spinner("AI đang soạn…"):
+                try:
+                    r = zalo.do("try", text=q, contactId=who)
+                    st.markdown(f"> {_esc(r['text']) or '(trống)'}")
+                    st.caption(("Sẽ chờ bạn quyết định: " if r["needsHuman"] else "AI: ") + _esc(r["reason"]))
+                except zalo.ZaloError as e:
+                    st.error(_esc(e))
 
-with st.expander("Đăng xuất Zalo"):
-    st.caption("Xóa phiên đăng nhập trên máy này. Muốn dùng lại phải quét mã QR.")
-    if st.button("Đăng xuất"):
-        _do("Đã đăng xuất.", "logout")
+    with st.expander("Đăng xuất Zalo"):
+        st.caption("Xóa phiên đăng nhập trên máy này. Muốn dùng lại phải quét mã QR.")
+        if st.button("Đăng xuất"):
+            _do("Đã đăng xuất.", "logout")

@@ -1,5 +1,6 @@
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+import { MODES } from './store.js';
+
+const DAY = 24 * 3_600_000;
 
 /**
  * Lõi xử lý: nhận tin -> gom tin -> AI soạn nháp -> chờ duyệt (hoặc tự gửi).
@@ -23,6 +24,15 @@ export class Bot {
 		else this.resume();
 	}
 
+	/** Chế độ cho người lần đầu nhắn tới (chưa có trong danh sách). */
+	get newMode() {
+		return this.store.getSetting('new_mode') ?? 'off';
+	}
+	setNewMode(mode) {
+		if (!MODES.includes(mode)) throw new Error('Chế độ không hợp lệ');
+		this.store.setSetting('new_mode', mode);
+	}
+
 	/** Soạn cho những tin chưa có câu trả lời, ví dụ sau khi khởi động lại. */
 	resume() {
 		for (const contact of this.store.contacts()) {
@@ -36,7 +46,7 @@ export class Bot {
 
 	onMessage({ contactId, name, text, media = false, isSelf, zaloId, at }) {
 		if (isSelf) return this.onOwnMessage({ contactId, text, zaloId, at });
-		this.store.touchContact(contactId, name, at);
+		this.store.touchContact(contactId, name, at, this.newMode);
 		// Người chưa được bật: không lưu nội dung, không gửi gì cho AI.
 		if (this.store.contact(contactId).mode === 'off') return;
 		if (!this.store.addMessage({ contactId, zaloId, role: 'them', text, media, at })) return;
@@ -53,10 +63,13 @@ export class Bot {
 			return;
 		}
 		const contact = this.store.contact(contactId);
-		if (!contact || contact.mode === 'off') return;
+		// Bạn chủ động nhắn trước: cũng theo chế độ cho người mới, nhưng AI nhường bạn như khi bạn trả lời tay.
+		if (!contact && this.newMode !== 'off') this.store.touchContact(contactId, '', at, this.newMode);
+		if ((contact?.mode ?? this.newMode) === 'off') return;
 		if (!this.store.addMessage({ contactId, zaloId, role: 'me', text, at })) return;
 		// Bạn đã tự trả lời: bỏ nháp cũ và nhường cuộc trò chuyện cho bạn.
 		this.cancel(contactId);
+		this.errors.delete(contactId);
 		this.store.supersedeDrafts(contactId);
 		this.store.pauseContact(contactId, now + this.config.humanPauseMs);
 	}
@@ -67,7 +80,7 @@ export class Bot {
 		this.writing.delete(contactId);
 	}
 
-	schedule(contactId, options) {
+	schedule(contactId, options, delay = this.config.debounceMs) {
 		this.cancel(contactId);
 		if (this.paused) return;
 		this.timers.set(
@@ -75,14 +88,14 @@ export class Bot {
 			setTimeout(() => {
 				this.timers.delete(contactId);
 				void this.compose(contactId, options);
-			}, this.config.debounceMs),
+			}, delay),
 		);
 	}
 
 	async callAi(history, contact) {
 		const now = this.clock();
 		if (this.store.aiCallCount(now - DAY) >= this.config.maxAiCallsPerDay) {
-			throw new Error(`Đã đủ ${this.config.maxAiCallsPerDay} lần gọi AI trong 24 giờ.`);
+			throw Object.assign(new Error(`Đã đủ ${this.config.maxAiCallsPerDay} lần gọi AI trong 24 giờ.`), { noRetry: true });
 		}
 		this.store.addAiCall(now);
 		return this.writer.write({ history, contact: contact && { name: contact.name, note: contact.note }, now: new Date(now) });
@@ -104,7 +117,7 @@ export class Bot {
 		if (!this.store.setNote(contactId, note.trim())) throw new Error('Không tìm thấy người này.');
 	}
 
-	async compose(contactId, { allowAuto = true } = {}) {
+	async compose(contactId, { allowAuto = true, attempt = 0 } = {}) {
 		this.cancel(contactId);
 		this.errors.delete(contactId);
 		const token = Symbol();
@@ -121,7 +134,11 @@ export class Bot {
 			const blocked = this.autoBlockedReason(contactId, result, history);
 			if (allowAuto && blocked === null) await this.send(draftId, result.text, { auto: true }).catch(() => {});
 		} catch (error) {
-			if (isCurrent()) this.errors.set(contactId, this.explainError(error));
+			if (!isCurrent()) return;
+			const delay = error.noRetry ? undefined : this.config.aiRetryMs?.[attempt];
+			const again = delay !== undefined && !this.paused;
+			this.errors.set(contactId, this.explainError(error) + (again ? ` Tự thử lại sau ${Math.ceil(delay / 60_000)} phút.` : ''));
+			if (again) this.schedule(contactId, { allowAuto, attempt: attempt + 1 }, delay);
 		} finally {
 			if (isCurrent()) this.writing.delete(contactId);
 		}
@@ -137,8 +154,6 @@ export class Bot {
 		if (result.needsHuman) return 'AI cần bạn quyết định';
 		const lastMine = history.findLastIndex((m) => m.role === 'me');
 		if (history.slice(lastMine + 1).some((m) => m.media)) return 'Có ảnh/tệp AI không xem được';
-		if (this.store.autoCount(now - HOUR, contactId) >= this.config.maxAutoPerContactHour) return 'Đủ giới hạn mỗi người';
-		if (this.store.autoCount(now - HOUR) >= this.config.maxAutoPerHour) return 'Đủ giới hạn chung';
 		return null;
 	}
 
@@ -167,7 +182,40 @@ export class Bot {
 		return this.store.discardDraft(draftId);
 	}
 
+	/** Người nhận thông báo của lasi.notify ('' = không gửi qua Zalo). AI không trả lời người này. */
+	get notifyTo() {
+		return this.store.getSetting('notify_to') ?? '';
+	}
+	setNotifyTo(contactId) {
+		if (contactId) this.setMode(contactId, 'off');
+		this.store.setSetting('notify_to', contactId);
+	}
+	async sendNotice(contactId, text) {
+		if (!contactId || contactId !== this.notifyTo) throw new Error('Người này không phải nơi nhận thông báo.');
+		if (!text.trim()) throw new Error('Thông báo đang trống.');
+		await this.transport.send(contactId, text);
+	}
+
+	/** Dữ liệu cho thông báo và tổng hợp ngày: người đang Tắt không có trong đây. */
+	report(since) {
+		const contacts = this.store.contacts(5000).filter((c) => c.mode !== 'off');
+		const on = new Set(contacts.map((c) => c.id));
+		return {
+			contacts: contacts.map((c) => ({ id: c.id, name: c.name, mode: c.mode, pausedUntil: c.paused_until })),
+			messages: this.store.messagesSince(since).filter((m) => on.has(m.contactId)),
+			drafts: this.store
+				.draftsSince(since)
+				.filter((d) => on.has(d.contactId))
+				.map((d) => ({ ...d, needsHuman: !!d.needsHuman })),
+			// đã hết lượt tự thử lại
+			errors: [...this.errors.keys()]
+				.filter((id) => on.has(id) && !this.timers.has(id) && !this.writing.has(id))
+				.map((id) => ({ contactId: id, error: this.errors.get(id), at: this.store.lastMessage(id)?.at ?? 0 })),
+		};
+	}
+
 	setMode(contactId, mode) {
+		if (mode !== 'off' && contactId === this.notifyTo) throw new Error('Người này đang nhận thông báo nên AI không trả lời. Đổi ở trang Thông báo trước.');
 		if (!this.store.setMode(contactId, mode)) throw new Error('Không tìm thấy người này.');
 		if (mode === 'off') {
 			this.cancel(contactId);
@@ -187,6 +235,7 @@ export class Bot {
 		const names = new Map(contacts.map((c) => [c.id, c.name]));
 		return {
 			paused: this.paused,
+			newMode: this.newMode,
 			aiCalls: this.store.aiCallCount(now - DAY),
 			aiCallsMax: this.config.maxAiCallsPerDay,
 			contacts: contacts.map((c) => ({
@@ -196,7 +245,7 @@ export class Bot {
 				note: c.note,
 				lastAt: c.last_at,
 				humanPause: c.mode === 'auto' && c.paused_until > now,
-				writing: this.timers.has(c.id) || this.writing.has(c.id),
+				writing: this.writing.has(c.id) || (this.timers.has(c.id) && !this.errors.has(c.id)),
 				error: this.errors.get(c.id) ?? null,
 			})),
 			drafts: this.store.openDrafts().map((d) => ({
@@ -211,6 +260,7 @@ export class Bot {
 				at: d.at,
 				context: this.store.history(d.contact_id, 6).map(({ role, text }) => ({ role, text })),
 			})),
+			sent: this.store.recentSent().map((d) => ({ id: d.id, name: d.name, text: d.text, auto: !!d.auto, at: d.at })),
 		};
 	}
 

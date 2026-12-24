@@ -2,7 +2,7 @@
 
 Phần mềm kết nối **Fanpage Facebook** để **AI tự trả lời bình luận và tin nhắn Messenger**, kèm trang **đăng video** lên
 Facebook / YouTube / TikTok. Giao diện web tiếng Việt (Streamlit), chạy trên **máy tính Windows** (có bản cài đặt) hoặc
-**máy chủ Linux** của bạn. Có thêm trang **Zalo** để AI soạn trả lời cho Zalo cá nhân.
+**máy chủ Linux** của bạn. Trả lời được cả tin nhắn **Zalo cá nhân**.
 
 Phát triển bởi [Linh Anh Digital](https://linhanhdigital.com).
 
@@ -10,8 +10,9 @@ Phát triển bởi [Linh Anh Digital](https://linhanhdigital.com).
 
 | Trang | Làm gì |
 |---|---|
-| Trả lời Facebook | Bật tự trả lời từng Fanpage; thông tin doanh nghiệp + kiến thức cho AI; nhật ký; danh sách việc "Cần nhân viên"; thử câu trả lời của AI (không gửi); webhook |
-| Zalo | AI soạn trả lời tin nhắn Zalo cá nhân: duyệt nháp hoặc tự gửi từng người, hướng dẫn chung + riêng, thử câu trả lời |
+| Trả lời tự động → Facebook | Bật tự trả lời từng Fanpage; thông tin doanh nghiệp + kiến thức cho AI; nhật ký; danh sách việc "Cần nhân viên"; thử câu trả lời của AI (không gửi); webhook |
+| Trả lời tự động → Zalo | AI trả lời tin nhắn Zalo cá nhân: duyệt nháp hoặc tự gửi từng người, chọn chế độ cho người mới, hướng dẫn chung + riêng, tin đã gửi gần đây, thử câu trả lời |
+| Thông báo | Báo qua Telegram / Zalo khi khách để lại số điện thoại hoặc cần người tư vấn; tổng hợp khách mỗi ngày |
 | Đăng video | Tải video từ máy lên, đặt lịch hoặc rải đều, AI viết tiêu đề + mô tả từ ghi chú, lịch đăng, đăng lại |
 | Kết nối tài khoản | Dùng ứng dụng nhà phát triển của chính bạn cho Facebook, YouTube, TikTok (đăng nhập kiểu "dán link") |
 | Cập nhật | Báo khi có bản phát hành mới trên GitHub; bản Windows tải và mở trình cài đặt ngay trong phần mềm |
@@ -29,7 +30,13 @@ Facebook, YouTube, TikTok chỉ dùng **API chính thức** (Graph API, YouTube 
 
 **Zalo cá nhân thì không:** Zalo không có API chính thức cho tài khoản cá nhân, nên phần này dùng thư viện không chính thức
 [zca-js](https://github.com/RFS-ADRENO/zca-js). **Zalo có thể khóa tài khoản**; nên thử bằng tài khoản phụ và không nhắn hàng
-loạt. Phần này không kết nối gì cho tới khi bạn quét mã QR. Người mới luôn ở chế độ Tắt (không lưu nội dung, không gửi cho AI).
+loạt. Phần này không kết nối gì cho tới khi bạn quét mã QR. Người mới mặc định ở chế độ Tắt (không lưu nội dung, không gửi cho AI);
+đổi được ở ô **Người mới nhắn tới lần đầu**. AI lỗi thì tự soạn lại sau 2 và 10 phút.
+
+### Thông báo cho bạn
+
+Trang **Thông báo**: báo qua Telegram (bot của bạn) và / hoặc Zalo khi khách để lại số điện thoại hoặc cần người tư vấn trực tiếp,
+và gửi bản tổng hợp khách mỗi ngày. Zalo: tài khoản đang kết nối nhắn cho một tài khoản khác của bạn; AI không trả lời tài khoản đó.
 
 ## Thành phần
 
@@ -85,7 +92,7 @@ sudo -u lasi python3 -m venv venv
 sudo -u lasi venv/bin/pip install -r requirements.txt
 sudo cp deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
 sudo systemctl enable --now la-social-inbox la-social-fbhook la-social-fbinbox.timer la-social-fbinbox.path \
-    la-social-poster.timer la-social-poster.path
+    la-social-poster.timer la-social-poster.path la-social-notify.timer
 ```
 
 Thư mục gốc mặc định `/opt/la-social-inbox`, đổi bằng biến môi trường `LASI_HOME` (sửa luôn đường dẫn trong unit systemd).
@@ -104,6 +111,7 @@ sudo systemctl enable --now la-social-zalo
 | `la-social-fbhook.service` | Webhook Messenger 127.0.0.1:8100 (`/fb/webhook`) |
 | `la-social-zalo.service` | Bộ kết nối Zalo cá nhân 127.0.0.1:8796 |
 | `la-social-poster.service` + `.timer` (mỗi phút) + `.path` | Đăng bài đến giờ |
+| `la-social-notify.service` + `.timer` (mỗi phút) | Thông báo Telegram / Zalo, tổng hợp hằng ngày |
 
 Giao diện không tự có đăng nhập: đặt sau reverse proxy có xác thực. `deploy/caddy/example.caddy` là ví dụ Caddy chỉ cho
 mạng LAN, dùng `forward_auth` tới một cổng đăng nhập của bạn (phần mềm hiện tên người dùng từ header `X-Auth-User`).
@@ -114,10 +122,10 @@ mạng LAN, dùng `forward_auth` tới một cổng đăng nhập của bạn (p
    hướng dẫn từng bước. Nhập App ID / App Secret / Configuration ID, kết nối Fanpage. Chuyển app sang **Live** trước khi
    dùng thật.
 2. Trang **Cài đặt AI**: đăng nhập ChatGPT bằng mã, hoặc thêm key Gemini / key AI trả phí.
-3. Trang **Trả lời Facebook**: nhập thông tin doanh nghiệp, kiến thức cho AI, bật tự trả lời cho page.
+3. Trang **Trả lời tự động → Facebook**: nhập thông tin doanh nghiệp, kiến thức cho AI, bật tự trả lời cho page.
 4. (Không bắt buộc) Webhook: không có webhook phần mềm vẫn kiểm tra mỗi 2 phút. Cần webhook để trả lời tức thì và để nhận
    hội thoại từ quảng cáo. Mở một địa chỉ HTTPS qua reverse proxy → 127.0.0.1:8100, chỉ đường dẫn `/fb/webhook`, rồi nhập
-   URL ở trang Trả lời Facebook.
+   URL ở trang Trả lời tự động.
 
 > Mỗi app Facebook chỉ trỏ webhook về **một** địa chỉ, và một Fanpage chỉ nên bật tự trả lời ở **một** phần mềm (nếu không
 > khách nhận hai câu trả lời).
