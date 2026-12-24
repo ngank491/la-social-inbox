@@ -70,6 +70,7 @@ def _ask_gemini_free(prompt: str, json_mode: bool = True, images: list[str] | No
     last = None
     # Gói miễn phí: mỗi model có giới hạn/ngày riêng, hết model chính thì sang model dự phòng.
     for model in dict.fromkeys([s["gemini_model_name"], s["gemini_fallback_model_name"]]):
+        busy = 0
         for key in keys:
             try:
                 with genai.Client(api_key=key, http_options=types.HttpOptions(timeout=150_000)) as client:
@@ -86,6 +87,9 @@ def _ask_gemini_free(prompt: str, json_mode: bool = True, images: list[str] | No
             except Exception as e:  # noqa: BLE001
                 gemini_usage.record(key, "text", False, str(e))
                 last = e
+                busy += getattr(e, "code", None) == 503      # Google quá tải model này: key khác cũng vậy → sang model sau
+                if busy >= 2:
+                    break
     raise RuntimeError(f"Gemini: {str(last)[:200]}")
 
 

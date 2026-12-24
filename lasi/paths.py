@@ -16,3 +16,4 @@ DB = DATA / "inbox.db"               # lịch đăng (social_posts) + sổ chi p
 CONFIG = ROOT / "config.toml"        # khóa API, cài đặt — không đưa vào git
 SOCIAL_TRIGGER = DATA / "social_trigger"          # la-social-poster.path: đăng ngay khi có lịch mới
 FBINBOX_TRIGGER = STATE / "fbinbox_trigger"       # la-social-fbinbox.path: webhook báo có tin mới
+NOTIFY_TRIGGER = STATE / "notify_trigger"         # bản Windows: file đổi thì chạy lasi.notify ngay

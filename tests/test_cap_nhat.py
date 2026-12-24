@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 _HOME = tempfile.TemporaryDirectory()
-os.environ.setdefault("LASI_HOME", _HOME.name)
+os.environ["LASI_HOME"] = _HOME.name      # luôn ép thư mục tạm: kiểm thử xóa / ghi đè data/state
 
 import requests  # noqa: E402
 

@@ -31,6 +31,7 @@ def iso(t):
 class Retry(unittest.TestCase):
     def setUp(self):
         for f in (fb_inbox.STATE, social.STATE):
+            self.assertTrue(f.is_relative_to(pathlib.Path(tempfile.gettempdir()).resolve()), f"không phải thư mục tạm: {f}")
             f.unlink(missing_ok=True)
         self.now = T0
         self.msgs = [self.msg("k1", "9", "Mấy giờ mở cửa?", T0 - 60)]      # mới → cũ

@@ -3,6 +3,7 @@
 - giao diện web (Streamlit) ở http://127.0.0.1:8504, tự mở trình duyệt;
 - đọc + trả lời Facebook mỗi 2 phút (và ngay khi webhook báo có tin mới);
 - đăng bài đến giờ mỗi phút (và ngay khi có lịch mới);
+- thông báo Telegram / Zalo cho bạn mỗi phút khi có khách cần người thật, và tổng hợp hằng ngày;
 - bộ kết nối Zalo cá nhân 127.0.0.1:8796 (Node.js, thư mục zalo/);
 - webhook Messenger 127.0.0.1:8100 (chỉ dùng được khi bạn tự mở địa chỉ HTTPS trỏ về đây).
 
@@ -182,7 +183,8 @@ def main() -> int:
     else:
         _say("Chưa có Node.js hoặc thư viện Zalo: bỏ qua phần Zalo, phần còn lại vẫn chạy bình thường.")
     jobs = [Job("Trả lời Facebook", "lasi.fb_inbox", 120, paths.FBINBOX_TRIGGER, env, 15 * 60),
-            Job("Đăng bài", "lasi.social_worker", 60, paths.SOCIAL_TRIGGER, env, 60 * 60)]
+            Job("Đăng bài", "lasi.social_worker", 60, paths.SOCIAL_TRIGGER, env, 60 * 60),
+            Job("Thông báo", "lasi.notify", 60, paths.NOTIFY_TRIGGER, env, 15 * 60)]
     opened = no_browser
     installer = None
     try:

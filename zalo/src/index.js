@@ -26,9 +26,8 @@ fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
 const config = {
 	debounceMs: demo ? 1000 : 8000, // gom các tin nhắn liên tiếp
-	maxAiCallsPerDay: 200,
-	maxAutoPerContactHour: 10,
-	maxAutoPerHour: 30,
+	maxAiCallsPerDay: 200, // chốt chặn duy nhất nếu AI và một bot khác trả lời qua lại mãi
+	aiRetryMs: [2 * 60_000, 10 * 60_000], // AI lỗi (mất mạng, hết lượt tạm thời) thì soạn lại
 	humanPauseMs: 30 * 60_000, // bạn tự trả lời thì AI nhường
 };
 const guide = new Guide(path.join(dataDir, 'huong-dan.md'));
